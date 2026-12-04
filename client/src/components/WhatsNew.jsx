@@ -2,14 +2,14 @@ import { useState } from 'react';
 
 // Bump this string whenever the SECTIONS below change. Existing users will
 // see the card again on next launch when their stored version doesn't match.
-const WHATS_NEW_VERSION = '3.2';
+const WHATS_NEW_VERSION = '3.3';
 const STORAGE_KEY = `marquee.whatsNew.v${WHATS_NEW_VERSION}`;
 
 // Newest release first. Each release keeps its own sections so older notes stay
 // visible under their version tag rather than being overwritten.
 const RELEASES = [
   {
-    version: '3.2',
+    version: '3.3',
     sections: [
       {
         title: 'Friends over Tailcat only',
