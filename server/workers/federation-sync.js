@@ -12,14 +12,18 @@ const fed = require('../services/federation');
 const { fetchWithTimeout } = require('../services/http');
 const { notifyNewMatches, notifyNewBookings } = require('../services/together');
 const jobStatus = require('../services/job-status');
+const tailcat = require('../services/tailcat');
 
 const SYNC_INTERVAL_MIN = parseInt(process.env.FEDERATION_SYNC_INTERVAL_MIN, 10) || 15;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 async function fetchFeed(friend) {
+  if (!tailcat.isTailcatUrl(friend.friend_url)) {
+    throw new Error('Old web link. Ask them for their Tailcat link and paste it under Their link');
+  }
   const resp = await fetchWithTimeout(`${friend.friend_url}/feed`, {}, REQUEST_TIMEOUT_MS);
   if (resp.status === 401 || resp.status === 404) {
-    throw new Error('Access rejected — ask them for a fresh URL');
+    throw new Error('Access rejected. Ask them for a fresh link');
   }
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return await resp.json();

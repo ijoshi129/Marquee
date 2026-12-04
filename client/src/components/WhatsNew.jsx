@@ -2,12 +2,25 @@ import { useState } from 'react';
 
 // Bump this string whenever the SECTIONS below change. Existing users will
 // see the card again on next launch when their stored version doesn't match.
-const WHATS_NEW_VERSION = '3.1';
+const WHATS_NEW_VERSION = '3.2';
 const STORAGE_KEY = `marquee.whatsNew.v${WHATS_NEW_VERSION}`;
 
 // Newest release first. Each release keeps its own sections so older notes stay
 // visible under their version tag rather than being overwritten.
 const RELEASES = [
+  {
+    version: '3.2',
+    sections: [
+      {
+        title: 'Friends over Tailcat only',
+        items: [
+          'Friends now connect only by Tailcat link. Web links are gone, so a friend linked by one shows as not reachable until you swap Tailcat links.',
+          'To reconnect, ask them for their Tailcat link and paste it under Their link in Manage friends. Marquee sends yours back, so one paste links you both ways.',
+          'Whoever runs your Marquee only needs FEDERATION_ENABLED=1. TAILCAT_ENABLED and FEDERATION_BASE_URL are no longer used.',
+        ],
+      },
+    ],
+  },
   {
     version: '3.1',
     sections: [

@@ -125,54 +125,35 @@ bulletin asking "did you go or miss it?".
 ## Friends (federation), optional
 
 Connect your instance with a friend's so you can see each other's activity.
-Connecting is a URL swap: adding a friend mints a secret URL for them, they do
-the same for you, and you each paste the other's. The URL is the whole
+Connecting is a link swap: adding a friend mints a secret Tailcat link for them,
+they do the same for you, and you each paste the other's. The link is the whole
 credential: no accounts, no invite codes.
 
-### 1. Make your instance reachable & locked
+Friends reach each other over **Tailcat**, an encrypted tunnel carried through
+Tailscale's free public relays (no Tailscale account). Neither side needs a domain,
+an open port or a shared VPN, and the relays only ever see encrypted bytes. The
+tunnel only answers `/api/federation/*`.
+
+### 1. Turn it on and lock your instance
 
 In `.env`, set:
 
 ```ini
 FEDERATION_ENABLED=1
-FEDERATION_BASE_URL=https://your-instance.example.com   # how friends reach you
-INSTANCE_NAME=Your Name                                 # shown to friends
-OWNER_PASSCODE=<long random string>                     # protects your diary
+INSTANCE_NAME=Your Name               # shown to friends
+OWNER_PASSCODE=<long random string>   # protects your diary
 ```
 
-`FEDERATION_BASE_URL` is what your friend URLs are built from, so it must be
-reachable from your friends' instances. Any of these works:
-
-- **Cloudflare Tunnel (recommended: no open ports, hides your home IP).** Needs a
-  domain on Cloudflare. In Zero Trust → Networks → Tunnels, create a tunnel and run
-  the install command it gives you on the box running Marquee. Add one public
-  hostname: e.g. `fed.your-domain.com`, **path** `api/federation/*`, service
-  `http://localhost:3000` (your Marquee port). Set
-  `FEDERATION_BASE_URL=https://fed.your-domain.com`. The path filter means nothing
-  but the friend-facing API is ever reachable from the internet. Everything else
-  404s at Cloudflare's edge.
-- **Reverse proxy + port forward**: any HTTPS proxy (Caddy, NPM, …) in front of
-  the Marquee port; restrict it to `/api/federation/` if it supports path rules.
-- **Same network / VPN**: if you and your friend already share a LAN or VPN, a
-  plain `http://<ip>:<port>` address works; no public exposure needed.
-- **Tailcat (no domain, nothing exposed).** Set `TAILCAT_ENABLED=1` and your
-  friend links also come as `tailcat://…`, carried over an encrypted tunnel
-  through Tailscale's free public relays (no Tailscale account). Your friend
-  needs `TAILCAT_ENABLED=1` too. `FEDERATION_BASE_URL` is optional with
-  Tailcat: set both and Add friend offers a web link and a Tailcat link.
-  The tunnel only ever answers `/api/federation/*`.
-
-Either way, only `/api/federation/*` needs to be reachable by friends; it answers
-only to a valid secret URL and 404s everything else. `OWNER_PASSCODE` gates
-**every** screen except that friend-facing API, so exposing the instance never
-exposes your diary. You unlock once per device. Recreate the stack after editing
-`.env` (`docker compose up -d`).
+Your friend needs `FEDERATION_ENABLED=1` on their instance too. `OWNER_PASSCODE`
+gates **every** screen except the friend-facing API, so a friend can never see
+your diary. You unlock once per device. Recreate the stack after editing `.env`
+(`docker compose up -d`).
 
 ### 2. Connect
 
 1. Open the **Friends** tab → **Add a friend**, enter their name. You get a
-   secret URL to send them (shown once).
-2. They do the same on their instance and send you their URL.
+   secret Tailcat link to send them (shown once).
+2. They do the same on their instance and send you their link.
 3. Paste each other's URLs (in **Add a friend**, or later via **Manage
    friends → Add URL**).
 
@@ -254,9 +235,7 @@ All settings live in `.env` at the repo root (every field is documented inline i
 | `SHOWTIME_REMINDER_MINUTES` | `120` | How long before a booked show the reminder is sent. |
 | `DATABASE_IMPORT_LIMIT` | `200mb` | Max request body size for the database import API. |
 | `OWNER_PASSCODE` | unset | Passcode gating everything except the federation API. **Required before sharing your instance.** |
-| `FEDERATION_ENABLED` | unset | Set to `1` to enable the Friends layer. |
-| `FEDERATION_BASE_URL` | unset | This instance's externally-reachable URL. Friends need it or Tailcat. |
-| `TAILCAT_ENABLED` | unset | Set to `1` to also reach friends over Tailcat, with no public address. |
+| `FEDERATION_ENABLED` | unset | Set to `1` to enable Friends, carried over Tailcat. |
 | `INSTANCE_NAME` | `Marquee` | The name friends see for your instance. |
 | `FEDERATION_SYNC_INTERVAL_MIN` | `15` | How often to poll friends (change pushes are near-instant regardless). |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | unset | Web Push (iOS) credentials. |
