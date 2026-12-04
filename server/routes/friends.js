@@ -10,7 +10,6 @@ const fed = require('../services/federation');
 const { fetchWithTimeout } = require('../services/http');
 const federationSync = require('../workers/federation-sync');
 const { cleanSeats, cleanAuditorium } = require('../utils/seats');
-const tailcat = require('../services/tailcat');
 
 const router = express.Router();
 
@@ -22,17 +21,16 @@ router.param('id', (req, res, next, id) => {
   next();
 });
 
-const NO_URL_ERROR =
-  'Set FEDERATION_BASE_URL or turn on Tailcat (TAILCAT_ENABLED=1) to add friends';
+const NO_URL_ERROR = 'Tailcat is still starting. Try again in a moment.';
 
-// A pasted URL, checked: null when absent, { error } when unusable.
+// A pasted URL, checked: { url }, or { error } when unusable.
 function readFriendUrl(raw) {
   const url = fed.parseFriendUrl(raw);
-  if (!url) return { error: 'That URL doesn’t look like a Marquee friend URL' };
-  if (tailcat.isTailcatUrl(url) && !tailcat.isEnabled()) {
-    return { error: 'That is a Tailcat link. Turn on Tailcat here (TAILCAT_ENABLED=1) to use it.' };
+  if (url) return { url };
+  if (/^\s*https?:/i.test(String(raw))) {
+    return { error: 'Web links are no longer used. Ask them for their Tailcat link (tailcat://…).' };
   }
-  return { url };
+  return { error: 'That doesn’t look like a Marquee friend link (tailcat://…)' };
 }
 
 const FRIEND_COLUMNS = `id, remote_instance_id, display_name, avatar_url,
@@ -117,7 +115,7 @@ router.put('/identity', async (req, res) => {
 
 // POST /api/friends { display_name, friend_url? } — add a friend: mint their
 // capability URL to our instance and store their URL if they've already shared
-// it. my_url is shown exactly once — only its hash is kept.
+// it. my_url is shown exactly once, only its hash is kept.
 router.post('/', async (req, res) => {
   try {
     if (!fed.canMint()) return res.status(503).json({ error: NO_URL_ERROR });
@@ -138,17 +136,16 @@ router.post('/', async (req, res) => {
        RETURNING ${FRIEND_COLUMNS}`,
       [name, friendUrl, fed.sha256(token)]
     );
-    const urls = fed.myUrlsFor(token);
+    const myUrl = fed.myUrlFor(token);
     if (friendUrl) {
       federationSync.syncFriendById(rows[0].id).catch(() => {});
       // Hand them our URL over the channel they just gave us, so they don't have
       // to paste ours back — the connection goes two-way from a single add.
-      fed.sendConnect(friendUrl, fed.urlForPeer(urls, friendUrl)).catch(() => {});
+      fed.sendConnect(friendUrl, myUrl).catch(() => {});
     }
     res.status(201).json({
       ...rows[0],
-      my_url: urls.web || urls.tailcat,
-      my_urls: urls,
+      my_url: myUrl,
     });
   } catch (err) {
     logger.error({ err }, 'add friend');
@@ -212,7 +209,7 @@ router.patch('/:id', async (req, res) => {
           'UPDATE friends SET inbound_token_hash = $2, updated_at = NOW() WHERE id = $1',
           [rows[0].id, fed.sha256(token)]
         );
-        fed.sendConnect(newFriendUrl, fed.urlForPeer(fed.myUrlsFor(token), newFriendUrl)).catch(() => {});
+        fed.sendConnect(newFriendUrl, fed.myUrlFor(token)).catch(() => {});
       }
     }
     res.json(rows[0]);
@@ -234,8 +231,7 @@ router.post('/:id/rotate', async (req, res) => {
       [req.params.id, fed.sha256(token)]
     );
     if (!rows.length) return res.status(404).json({ error: 'Friend not found' });
-    const urls = fed.myUrlsFor(token);
-    res.json({ my_url: urls.web || urls.tailcat, my_urls: urls });
+    res.json({ my_url: fed.myUrlFor(token) });
   } catch (err) {
     logger.error({ err }, 'rotate friend url');
     res.status(500).json({ error: 'Server error' });

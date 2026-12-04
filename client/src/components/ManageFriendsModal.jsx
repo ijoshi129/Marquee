@@ -18,7 +18,7 @@ export default function ManageFriendsModal({ onClose }) {
   }, []);
 
   function status(f) {
-    if (!f.friend_url) return 'Waiting for their URL';
+    if (!f.friend_url) return 'Waiting for their link';
     if (f.last_error) return f.last_error;
     return `Synced ${fmtAgo(f.last_synced_at)}`;
   }
@@ -127,12 +127,12 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
   }
 
   async function rotate() {
-    if (!confirm(`Rotate your URL for ${friend.display_name}? Their current URL stops working immediately — you'll need to send them the new one.`)) {
+    if (!confirm(`Rotate your link for ${friend.display_name}? Their current link stops working at once, so you'll need to send them the new one.`)) {
       return;
     }
     await run('rotate', async () => {
-      const { my_url, my_urls } = await api.rotateFriendUrl(friend.id);
-      setRotated({ url: my_url, urls: my_urls || null });
+      const { my_url } = await api.rotateFriendUrl(friend.id);
+      setRotated({ url: my_url });
     });
   }
 
@@ -173,7 +173,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
       )}
 
       <div className="mf-section">
-        <div className="mf-section-title">Their URL</div>
+        <div className="mf-section-title">Their link</div>
         {editing ? (
           <div className="mf-urlrow">
             <textarea
@@ -181,7 +181,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
               rows={2}
               value={draftUrl}
               onChange={(e) => setDraftUrl(e.target.value)}
-              placeholder="https://…/api/federation/…"
+              placeholder="tailcat://…"
             />
             <div className="mf-actions">
               <button type="button" className="mf-btn" disabled={!!busy || !draftUrl.trim()} onClick={saveUrl}>
@@ -203,9 +203,9 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
       </div>
 
       <div className="mf-section">
-        <div className="mf-section-title">Your URL for them</div>
+        <div className="mf-section-title">Your link for them</div>
         {rotated ? (
-          <UrlReveal url={rotated.url} urls={rotated.urls} label={`Send this to ${friend.display_name}. It’s shown only once.`} />
+          <UrlReveal url={rotated.url} label={`Send this to ${friend.display_name}. It’s shown only once.`} />
         ) : (
           <div className="mf-urlline">
             <span className="mf-url">Stored hashed — rotate to issue a fresh one.</span>

@@ -1,5 +1,5 @@
-// Friends over Tailcat: a second way to reach a friend, beside the plain web
-// URL, for instances with no public address. The tunnel itself lives in the
+// Friends over Tailcat, the only way instances reach each other: no public
+// address, domain or open port on either side. The tunnel itself lives in the
 // marquee-tailcat helper (built from /tailcat), which this module starts and
 // keeps running. Its identity is kept in app_state so the address survives
 // restarts, backups and moving hosts.
@@ -23,8 +23,9 @@ let stopping = false;
 let restartTimer = null;
 let restartDelay = RESTART_MIN_MS;
 
+// Runs whenever Friends is on; there is no other transport.
 function isEnabled() {
-  const v = process.env.TAILCAT_ENABLED;
+  const v = process.env.FEDERATION_ENABLED;
   return v === '1' || v === 'true';
 }
 
@@ -57,7 +58,7 @@ function proxiedUrl(raw) {
   const url = new URL(raw);
   if (url.protocol !== SCHEME) throw new Error('not a tailcat URL');
   if (!ADDR_RX.test(url.host)) throw new Error('bad tailcat address');
-  if (!isEnabled()) throw new Error('Tailcat is not turned on here (TAILCAT_ENABLED)');
+  if (!isEnabled()) throw new Error('Friends are not turned on here (FEDERATION_ENABLED)');
   if (!child || !address) throw new Error('Tailcat is not running yet');
   return `http://127.0.0.1:${proxyPort()}/peer/${url.host}${url.pathname}${url.search}`;
 }

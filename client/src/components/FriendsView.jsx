@@ -183,8 +183,8 @@ export default function FriendsView({ onAddFriend, focus }) {
           Connect another Marquee to see what the people you trust are watching.
         </p>
         <ol className="empty-steps">
-          <li><b>Add a friend</b> — you&rsquo;ll get a secret URL made just for them.</li>
-          <li><b>Swap URLs</b> — text yours over; paste the one they send back.</li>
+          <li><b>Add a friend</b>: you&rsquo;ll get a secret Tailcat link made just for them.</li>
+          <li><b>Swap links</b>: text yours over, paste the one they send back.</li>
           <li><b>That&rsquo;s it</b> — their films, reservations, and comments show up here.</li>
         </ol>
         <button type="button" className="feed-empty-add" onClick={onAddFriend}>

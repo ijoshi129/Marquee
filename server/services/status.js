@@ -147,8 +147,8 @@ const JOBS = [
     key: 'tailcat',
     name: 'Tailcat',
     schedule: 'Always on',
-    enabled: () => fed.isEnabled() && tailcat.isEnabled(),
-    off: 'Tailcat is switched off',
+    enabled: () => fed.isEnabled(),
+    off: 'Friends are switched off',
     async describe(state) {
       if (!tailcat.myAddress()) {
         return state.last_error ? {} : { warning: 'Starting up' };

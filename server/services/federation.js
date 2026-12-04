@@ -61,31 +61,8 @@ function isEnabled() {
   return process.env.FEDERATION_ENABLED === '1' || process.env.FEDERATION_ENABLED === 'true';
 }
 
-// A friend's URL is fetched server-side, so an owner-pasted value is still an
-// SSRF vector. We can't ban private addresses (friends legitimately live on
-// localhost / LAN / Tailscale), but we can require a sane http(s) URL and block
-// the link-local range that cloud metadata services sit on (169.254.0.0/16,
-// e.g. 169.254.169.254). Returns the normalized origin string, or null if the
-// URL is unacceptable.
-function safeBaseUrl(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  let url;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  const host = url.hostname;
-  if (host === '0.0.0.0' || host === '[::]' || host === '::') return null;
-  if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(host)) return null; // link-local / metadata
-  if (/^fe80:/i.test(host)) return null; // IPv6 link-local
-  return url.origin;
-}
-
-// Validate an owner-pasted capability URL: acceptable origin (same rules as
-// safeBaseUrl), or a tailcat://<address> one, and a path of exactly
-// /api/federation/<token>. Returns the normalized URL string, or null.
+// Validate an owner-pasted capability URL: tailcat://<address>/api/federation/<token>
+// and nothing else. Returns the normalized URL string, or null.
 function parseFriendUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   let url;
@@ -94,43 +71,19 @@ function parseFriendUrl(raw) {
   } catch {
     return null;
   }
-  let origin;
-  if (url.protocol === 'tailcat:') {
-    if (!tailcat.ADDR_RX.test(url.host)) return null;
-    origin = `tailcat://${url.host}`;
-  } else {
-    origin = safeBaseUrl(url.origin);
-    if (!origin) return null;
-  }
+  if (url.protocol !== 'tailcat:' || !tailcat.ADDR_RX.test(url.host)) return null;
   const m = url.pathname.match(/^\/api\/federation\/([^/]+)\/?$/);
   if (!m || !TOKEN_RX.test(m[1])) return null;
-  return `${origin}/api/federation/${m[1]}`;
+  return `tailcat://${url.host}/api/federation/${m[1]}`;
 }
 
-function webBaseUrl() {
-  return (process.env.FEDERATION_BASE_URL || '').replace(/\/+$/, '') || null;
-}
-
-// Every way a friend can reach us with this token: the web URL when
-// FEDERATION_BASE_URL is set, the Tailcat one while the helper is up.
-function myUrlsFor(token) {
-  const web = webBaseUrl();
-  return {
-    web: web ? `${web}/api/federation/${token}` : null,
-    tailcat: tailcat.myUrlFor(token),
-  };
+// Our URL for a friend holding this token, or null until the helper is up.
+function myUrlFor(token) {
+  return tailcat.myUrlFor(token);
 }
 
 function canMint() {
-  return Boolean(webBaseUrl() || tailcat.myAddress());
-}
-
-// Which of our URLs to hand a friend reached over friendUrl: the same kind
-// when we have it, so a Tailcat friend gets a Tailcat link back and an older
-// instance (which can't read tailcat://) gets the web one.
-function urlForPeer(urls, friendUrl) {
-  if (tailcat.isTailcatUrl(friendUrl)) return urls.tailcat || urls.web;
-  return urls.web || urls.tailcat;
+  return Boolean(tailcat.myAddress());
 }
 
 const PING_DEBOUNCE_MS = 400;
@@ -174,7 +127,7 @@ function notifyFriends() {
     pingTimer = null;
     try {
       const { rows } = await pool.query(
-        `SELECT friend_url FROM friends WHERE friend_url IS NOT NULL`
+        `SELECT friend_url FROM friends WHERE friend_url LIKE 'tailcat://%'`
       );
       await Promise.allSettled(rows.map((f) => pingFriend(f)));
     } catch {
@@ -193,11 +146,9 @@ module.exports = {
   ensureSettings,
   getSettings,
   isEnabled,
-  safeBaseUrl,
   parseFriendUrl,
-  myUrlsFor,
+  myUrlFor,
   canMint,
-  urlForPeer,
   notifyFriends,
   sendConnect,
 };

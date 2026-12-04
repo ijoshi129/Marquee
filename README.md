@@ -127,8 +127,8 @@ bulletin asking "did you go or miss it?".
 ## Friends (federation), optional
 
 Connect your instance with a friend's so you can see each other's activity.
-Connecting is a URL swap: adding a friend mints a secret URL for them, they do
-the same for you, and you each paste the other's. The URL is the whole
+Connecting is a link swap: adding a friend mints a secret Tailcat link for them,
+they do the same for you, and you each paste the other's. The link is the whole
 credential: no accounts, no invite codes.
 
 Friends reach each other over **Tailcat**, an encrypted tunnel carried through
@@ -144,7 +144,6 @@ In `.env`, set:
 
 ```ini
 FEDERATION_ENABLED=1
-TAILCAT_ENABLED=1
 INSTANCE_NAME=Your Name                 # shown to friends
 OWNER_PASSCODE=<long random string>     # protects your diary
 ```
@@ -167,7 +166,7 @@ because you redeployed.
    instance sends its own link back over the tunnel, so the connection is
    two-way from that single paste.
 3. If the link back never arrives (say the first instance was offline), ask
-   for theirs and paste it via **Manage friends → Add URL**.
+   for theirs and paste it via **Manage friends → Their link → Add**.
 
 Once connected, each side syncs the other every few minutes (and within ~2–3s on
 changes). Remove or rotate a friend's URL any time from **Manage friends**;
@@ -251,8 +250,7 @@ All settings live in `.env` at the repo root (every field is documented inline i
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. |
 | `DATABASE_IMPORT_LIMIT` | `200mb` | Max request body size for the database import API. |
 | `OWNER_PASSCODE` | unset | Passcode gating everything except the federation API. **Required before sharing your instance.** |
-| `FEDERATION_ENABLED` | unset | Set to `1` to enable the Friends layer. |
-| `TAILCAT_ENABLED` | unset | Set to `1` to reach friends over Tailcat. Needed for Friends. |
+| `FEDERATION_ENABLED` | unset | Set to `1` to enable Friends, carried over Tailcat. |
 | `INSTANCE_NAME` | `Marquee` | The name friends see for your instance. |
 | `FEDERATION_SYNC_INTERVAL_MIN` | `15` | How often to poll friends (change pushes are near-instant regardless). |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | unset | Web Push (iOS) credentials. |
@@ -315,8 +313,8 @@ node server/scripts/trakt-backfill.js      # queue previously-logged movies (opt
 | Poller logs `imap: 0 messages` | No matching AMC emails, or IMAP is blocked. Run `node server/scripts/imap-debug.js` to verify the connection. |
 | `Invalid credentials` from Gmail | You're using your account password, not an app-specific one. See step 2. |
 | TMDB matches wrong/missing | Open the watch → **Assign movie** → pick the right film. Bulk re-run: `node server/scripts/backfill-tmdb.js`. |
-| Friend won't sync / shows an error | Confirm both sides have `FEDERATION_ENABLED=1` and `TAILCAT_ENABLED=1`, and that the Status page shows Tailcat connected. "Access rejected" means their URL for you was rotated or removed. Ask for a fresh one and paste it via **Manage friends → Edit URL**. |
-| Tailcat never connects | The Status page's Tailcat line says why. Check both sides have `TAILCAT_ENABLED=1` and recreated the stack, and that the box can make outbound connections (HTTPS and UDP) to the internet; a network that blocks Tailscale's relays blocks Tailcat. `docker logs marquee` shows the helper's own errors. |
+| Friend won't sync / shows an error | Confirm both sides have `FEDERATION_ENABLED=1`, and that the Status page shows Tailcat connected. "Access rejected" means their link for you was rotated or removed. Ask for a fresh one and paste it via **Manage friends → Their link → Edit**. "Old web link" means they still need to send you their Tailcat link. |
+| Tailcat never connects | The Status page's Tailcat line says why. Check both sides have `FEDERATION_ENABLED=1` and recreated the stack, and that the box can make outbound connections (HTTPS and UDP) to the internet; a network that blocks Tailscale's relays blocks Tailcat. `docker logs marquee` shows the helper's own errors. |
 | iOS push silent or missing | Needs HTTPS, an installed PWA, iOS 16.4+, and VAPID keys set. Remove and re-add the home-screen icon to refresh the service worker. |
 | Blank/white splash on iOS | iOS caches the splash at install. Remove the home-screen icon, force-quit Safari, reopen the site, re-Add to Home Screen. |
 | Backups missing from `BACKUP_HOST_PATH` | Confirm `BACKUP_DIR` is set (default `/backups`) and the host path is writable. Manual run: `docker exec marquee node -e "require('./workers/backup').runBackup().then(p => console.log(p))"`. |
