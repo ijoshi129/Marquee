@@ -6,7 +6,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://test/test';
 const {
   parseMegathread,
   parseDateString,
-  _internal: { parseFeedEntries },
+  _internal: { markdownToHtml },
 } = require('../services/unseen-lookup');
 
 // Shaped like a post's `selftext_html` from the Reddit API — the same rendered
@@ -48,40 +48,44 @@ test('parseMegathread returns nothing for an empty body', () => {
   assert.deepEqual(parse('<div class="md"></div>'), []);
 });
 
-// A post feed returns the post first, then its comments. Only the post carries
-// the megathread body, and its link is one path segment shorter.
-const POST_FEED = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry>
-    <title>AMC Screen Unseen Megathread - August 10 2026</title>
-    <link href="https://www.reddit.com/r/AMCsAList/comments/1vfy14u/amc_screen_unseen_megathread_august_10_2026/" />
-    <content type="html">&lt;div class="md"&gt;&lt;p&gt;body&lt;/p&gt;&lt;/div&gt;</content>
-  </entry>
-  <entry>
-    <title>comment by someone</title>
-    <link href="https://www.reddit.com/r/AMCsAList/comments/1vfy14u/amc_screen_unseen_megathread_august_10_2026/p31rf89/" />
-    <content type="html">&lt;div class="md"&gt;&lt;p&gt;my guess is Tron&lt;/p&gt;&lt;/div&gt;</content>
-  </entry>
-</feed>`;
+// The megathread as the archive holds it: Reddit markdown, copied from the
+// Dec 7 2026 thread.
+const MEGATHREAD_MD = [
+  '\\- [ASU\'s 1-22](https://www.reddit.com/r/AMCsAList/s/1yamP9K6Wh)',
+  '[106.***Hershey -PG***  \\- Angel Studios - Nov 16 2026](https://www.amctheatres.com/movies/amc-screen-unseen-november-16-85583)',
+  '\\- **ARR**\\-1h54m **AR**\\-1h48m',
+  '[107.***Rated R***  \\- 1h58m - Dec 7 2026](https://www.amctheatres.com/movies/amc-screen-unseen-december-7-85700)',
+  '\\- **ARR**\\-2h9m **AR**\\-TBD ',
+  '\\- Revealed As: >!TBD!<',
+  '[83.Rated R  - 1h57m - June 1 2026](https://www.amctheatres.com/movies/amc-screen-unseen-june-01-2026-80112)',
+  '\\- Revealed As: >!The Long Walk!<',
+  '[12.Rated R - 1h40m - October 13 2026](https://www.amctheatres.com/movies/amc-scream-unseen-october-13-2026-80999)',
+  '\\- Revealed As: &gt;!TBD!&lt; &amp; more',
+].join('\n');
 
-test('parseFeedEntries unescapes post bodies and tells posts from comments', () => {
-  const entries = parseFeedEntries(POST_FEED);
-  assert.equal(entries.length, 2);
-
-  assert.equal(entries[0].isPost, true);
-  assert.equal(entries[0].postId, '1vfy14u');
-  assert.equal(entries[0].title, 'AMC Screen Unseen Megathread - August 10 2026');
-  assert.equal(entries[0].bodyHtml, '<div class="md"><p>body</p></div>');
-
-  assert.equal(entries[1].isPost, false);
+test('markdownToHtml gives the parser the reveals and the clues', () => {
+  const $ = cheerio.load(markdownToHtml(MEGATHREAD_MD));
+  const md = $('.md').first();
+  assert.deepEqual(
+    parseMegathread($, md).map((e) => [e.number, e.title, e.date, e.type, e.studio]),
+    [
+      [106, 'Hershey', '2026-11-16', 'screen', 'Angel Studios'],
+      [83, 'The Long Walk', '2026-06-01', 'screen', null],
+    ]
+  );
+  const $2 = cheerio.load(markdownToHtml(MEGATHREAD_MD));
+  const { parseUnrevealed: unrevealed } = require('../services/unseen-lookup');
+  assert.deepEqual(unrevealed($2, $2('.md').first()).map((e) => [e.number, e.rating, e.runtime]), [
+    [107, 'R', 118],
+    [12, 'R', 100],
+  ]);
 });
 
-test('parseFeedEntries ignores entries that are not post links', () => {
-  const feed = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry><title>t</title><link href="https://www.reddit.com/r/AMCsAList/" /></entry>
-</feed>`;
-  assert.deepEqual(parseFeedEntries(feed), []);
+test('markdownToHtml escapes what is not a link', () => {
+  const html = markdownToHtml('<script>x</script> [a](javascript:alert(1)) [b](https://x.example/"q)');
+  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('href="javascript'));
+  assert.ok(html.includes('href="https://x.example/&quot;q"'));
 });
 
 test('parseDateString handles single and two-day screenings', () => {
@@ -99,29 +103,17 @@ test('parseDateString accepts abbreviated month names', () => {
   assert.deepEqual(parseDateString('Foo 10 2026'), []);
 });
 
-// Megathread discovery. Reddit lets logged-out readers through about once a
-// minute and has closed feeds outright before, so discovery has three sources.
+// Megathread discovery: the archive's newest megathread, else the last one
+// that worked.
 const { pool } = require('../db');
 const unseenLookup = require('../services/unseen-lookup');
 const { afterEach } = require('./harness');
 
-const OTHER_POST = `<entry>
-    <title>Weekly discussion</title>
-    <link href="https://www.reddit.com/r/AMCsAList/comments/1aaaaaa/weekly_discussion/" />
-    <content type="html">&lt;div class="md"&gt;&lt;p&gt;hi&lt;/p&gt;&lt;/div&gt;</content>
-  </entry>`;
-
-// A listing or search feed by default; `{ alone: true }` gives the thread's own
-// feed, which holds just the post.
-const megathreadFeed = (id, { alone = false } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  ${alone ? '' : OTHER_POST}
-  <entry>
-    <title>AMC Screen Unseen Megathread - November 9 2026</title>
-    <link href="https://www.reddit.com/r/AMCsAList/comments/${id}/amc_screen_unseen_megathread_november_9_2026/" />
-    <content type="html">${MEGATHREAD_HTML.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</content>
-  </entry>
-</feed>`;
+const archivePost = (id, title = 'AMC Screen Unseen Megathread - November 9 2026', selftext = MEGATHREAD_MD) => ({
+  id,
+  title,
+  selftext,
+});
 
 unseenLookup._internal.setFetchGapMs(0);
 
@@ -133,14 +125,15 @@ afterEach(() => {
   unseenLookup.clearCaches();
 });
 
-function stubReddit(respond) {
+// respond(url) gives a list of posts, an { error } body, or a status number.
+function stubArchive(respond) {
   const urls = [];
   global.fetch = async (url) => {
     urls.push(url);
     const r = respond(url);
-    return typeof r === 'string'
-      ? { ok: true, status: 200, text: async () => r }
-      : { ok: false, status: r, statusText: 'Forbidden' };
+    if (typeof r === 'number') return { ok: false, status: r, json: async () => ({}) };
+    if (r && r.error) return { ok: true, status: 200, json: async () => ({ data: null, error: r.error }) };
+    return { ok: true, status: 200, json: async () => ({ data: r }) };
   };
   return urls;
 }
@@ -161,47 +154,53 @@ function stubState(initial) {
   return state;
 }
 
-test('megathread discovery reads the pinned post off the subreddit listing', async () => {
-  const urls = stubReddit(() => megathreadFeed('1xpdvmb'));
+test('megathread discovery takes the newest megathread from the archive, body and all', async () => {
+  const urls = stubArchive(() => [archivePost('1y4g3ra', 'AMC Screen Unseen Megathread - Dec 7 2026'), archivePost('1xuj0cm')]);
   const state = stubState(null);
 
-  const id = await unseenLookup._internal.findCurrentMegathreadId();
-
-  assert.equal(id, '1xpdvmb');
+  assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1y4g3ra');
   assert.equal(urls.length, 1);
-  assert.match(urls[0], /\/hot\.rss/);
-  assert.equal(state.value, '1xpdvmb');
-  // The body came with the listing, so the thread needs no request of its own.
+  assert.match(urls[0], /arctic-shift\.photon-reddit\.com\/api\/posts\/search\?subreddit=AMCsAList&title=Unseen%20Megathread/);
+  assert.equal(state.value, '1y4g3ra');
   const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
   assert.equal(hit.title, 'The Long Walk');
   assert.equal(urls.length, 1);
-  assert.equal(state.writes, 1);
+  const clues = await unseenLookup.cluesFor('2026-12-07', 'screen');
+  assert.deepEqual([clues.rating, clues.runtime, clues.revealed], ['R', 118, null]);
 });
 
-test('megathread discovery falls back to search when the listing has no megathread', async () => {
-  const urls = stubReddit((url) =>
-    /search\.rss/.test(url) ? megathreadFeed('1search') : megathreadFeed('1other').replace(/Megathread/g, 'chat')
-  );
+test('an older reveal is found in an older megathread without asking Reddit', async () => {
+  const urls = stubArchive(() => [
+    archivePost('1new', 'AMC Screen Unseen Megathread - Dec 7 2026', '[107.***Rated R***  \\- 1h58m - Dec 7 2026](https://www.amctheatres.com/movies/amc-screen-unseen-december-7-85700)\n[106.***Hershey -PG***  \\- Angel Studios - Nov 16 2026](https://www.amctheatres.com/movies/amc-screen-unseen-november-16-85583)'),
+    archivePost('1old'),
+  ]);
   stubState(null);
-
-  assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1search');
-  assert.equal(urls.length, 2);
+  const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
+  assert.equal(hit.title, 'The Long Walk');
+  assert.ok(urls.every((u) => /arctic-shift/.test(u)));
 });
 
-test('megathread discovery reuses the last known thread when Reddit refuses both feeds', async () => {
-  const urls = stubReddit((url) => (/comments\/1xold/.test(url) ? megathreadFeed('1xold', { alone: true }) : 403));
+test('a busy archive is asked again before giving up', async () => {
+  let n = 0;
+  stubArchive(() => (++n === 1 ? { error: 'Timeout. Maybe slow down a bit' } : [archivePost('1y4g3ra')]));
+  stubState(null);
+  assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1y4g3ra');
+  assert.equal(n, 2);
+});
+
+test('megathread discovery reuses the last known thread when the archive is down', async () => {
+  const urls = stubArchive((url) => (/posts\/ids\?ids=1xold/.test(url) ? [archivePost('1xold')] : 503));
   const state = stubState('1xold');
 
   assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1xold');
   assert.equal(state.writes, 0);
-
   const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
   assert.equal(hit.title, 'The Long Walk');
-  assert.match(urls[urls.length - 1], /comments\/1xold\.rss/);
+  assert.match(urls[urls.length - 1], /posts\/ids\?ids=1xold/);
 });
 
-test('megathread discovery reports nothing when Reddit is closed and no thread is remembered', async () => {
-  stubReddit(() => 403);
+test('megathread discovery reports nothing when the archive is down and no thread is remembered', async () => {
+  stubArchive(() => 503);
   stubState(null);
   assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), null);
 });
@@ -256,7 +255,7 @@ const apiPost = (id, title = 'AMC Screen Unseen Megathread - November 9 2026') =
   data: { id, title, selftext_html: MEGATHREAD_HTML },
 });
 
-test('with app credentials the megathread is read through the API, not the feeds', async () => {
+test('with app credentials the megathread is read through the API, not the archive', async () => {
   process.env.REDDIT_CLIENT_ID = 'cid';
   process.env.REDDIT_CLIENT_SECRET = 'secret';
   try {
@@ -271,7 +270,7 @@ test('with app credentials the megathread is read through the API, not the feeds
     assert.match(calls[0].auth, /^Basic /);
     assert.match(calls[1].url, /^https:\/\/oauth\.reddit\.com\/r\/AMCsAList\/hot\?/);
     assert.equal(calls[1].auth, 'Bearer tok');
-    assert.ok(!calls.some((c) => /\.rss/.test(c.url)));
+    assert.ok(!calls.some((c) => /arctic-shift/.test(c.url)));
 
     const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
     assert.equal(hit.title, 'The Long Walk');

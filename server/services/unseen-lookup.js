@@ -2,16 +2,21 @@
 // r/AMCsAList megathreads. The current sticky megathread lists recent reveals;
 // older megathreads cover ranges (1-22, 21-32, ...) and are linked from the body.
 //
-// Reddit is read through its API with an app's own credentials
-// (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET, app-only, no Reddit password).
-// Logged-out readers lost the JSON API, then search feeds (Nov 2026), then
-// every feed (Dec 2026: rss.reddit.com answers "Not Found" for any
-// subreddit), so without credentials the feeds are still tried but nothing
-// comes back. Either way a post arrives as the same rendered body HTML, so the
-// parsing below does not care which route it came by.
+// Reddit closed itself to logged-out readers: the JSON API, then search feeds
+// (Nov 2026), then every feed (Dec 2026: rss.reddit.com answers "Not Found"
+// for any subreddit). So posts come from Arctic Shift, a public Reddit
+// archive, with nothing to set up. It saves a post when it is made and not
+// after, which suits the megathread: a new one goes up each week carrying
+// every reveal so far and AMC's clues for the next screenings. A reveal shows
+// up with the next week's thread rather than the night of the screening.
 //
-// The megathread is found three ways, in order: the subreddit listing, search,
-// then the last id that worked, kept in app_state.
+// An instance with its own Reddit app (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET)
+// reads Reddit's API instead and sees edits as they happen. Either way a post
+// arrives as rendered body HTML, so the parsing below does not care which
+// route it came by.
+//
+// The megathread is found by the newest one posted, then the last id that
+// worked, kept in app_state.
 
 const cheerio = require('cheerio');
 const { pool } = require('../db');
@@ -20,15 +25,10 @@ const tmdb = require('./tmdb');
 const trakt = require('./trakt');
 const jobStatus = require('./job-status');
 
-const FEED_UA = 'marquee/1.0 (self-hosted AMC tracker; +https://github.com/ijoshi129/marquee)';
+const USER_AGENT = 'marquee/1.0 (self-hosted AMC tracker; +https://github.com/ijoshi129/marquee)';
 const SUBREDDIT = 'AMCsAList';
-const LISTING_FEED_URL = `https://www.reddit.com/r/${SUBREDDIT}/hot.rss?limit=25`;
-const SEARCH_FEED_URL =
-  `https://www.reddit.com/r/${SUBREDDIT}/search.rss` +
-  '?q=screen+unseen+megathread&restrict_sr=1&sort=new&t=year';
-const postFeedUrl = (postId) =>
-  `https://www.reddit.com/r/${SUBREDDIT}/comments/${postId}.rss?limit=1`;
-
+const ARCHIVE = 'https://arctic-shift.photon-reddit.com/api';
+const ARCHIVE_SEARCH_DAYS = 120;
 const API = 'https://oauth.reddit.com';
 const TOKEN_URL = 'https://www.reddit.com/api/v1/access_token';
 // Reddit asks API clients to name themselves as platform:app:version.
@@ -52,6 +52,7 @@ const LOOKUP_TIME_ZONE = process.env.APP_TIMEZONE || process.env.TZ || 'America/
 // postId → { entries, predecessorUrls, fetchedAt }
 const threadCache = new Map();
 let currentMegathreadCache = null; // { id, fetchedAt }
+let olderThreads = [];
 let rememberedId = null;
 
 // Keyed on the first three letters: the megathread mixes full month names with
@@ -80,9 +81,6 @@ const ENTRY_TEXT_RE =
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Reddit 429s a burst of feed requests, which the walk back through predecessor
-// megathreads would otherwise trigger. Space them out, and back off further
-// when throttled anyway before giving up on that thread.
 let lastFetchAt = 0;
 
 function apiCredentials() {
@@ -146,54 +144,67 @@ function apiEntries(listing) {
     }));
 }
 
-// The posts behind one of the three reads, by API when there are credentials,
-// else by feed.
+// Reddit markdown as the HTML Reddit would render, as far as the parser needs:
+// links kept as links, emphasis and backslash escapes dropped, spoilers left
+// as >!…!< text, which is what REVEAL_RE reads.
+function markdownToHtml(md) {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const plain = (t) => t.replace(/\\([\\`*_{}[\]()#+\-.!>~^|])/g, '$1').replace(/\*+/g, '');
+  const source = String(md || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const link = /\[((?:\\.|[^\]\\])*)\]\((https?:\/\/[^)\s]+)\)/g;
+  const lines = source.split('\n').map((line) => {
+    let out = '';
+    let at = 0;
+    for (const m of line.matchAll(link)) {
+      out += esc(plain(line.slice(at, m.index))) + `<a href="${esc(m[2])}">${esc(plain(m[1]))}</a>`;
+      at = m.index + m[0].length;
+    }
+    return `<p>${out}${esc(plain(line.slice(at)))}</p>`;
+  });
+  return `<div class="md">${lines.join('\n')}</div>`;
+}
+
+async function archiveGet(path) {
+  for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt++) {
+    const res = await fetch(ARCHIVE + path, { headers: { 'User-Agent': USER_AGENT } });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body && Array.isArray(body.data)) return body.data;
+    // A busy archive answers "Timeout. Maybe slow down a bit".
+    if (attempt === FETCH_ATTEMPTS - 1) {
+      throw new Error(`Reddit archive ${res.status}${body && body.error ? `: ${body.error}` : ''}`);
+    }
+    await sleep(Math.max(fetchGapMs, 1) * (attempt + 1));
+  }
+}
+
+const archiveEntries = (posts) =>
+  posts
+    .filter((p) => p && p.id)
+    .map((p) => ({
+      postId: p.id,
+      isPost: true,
+      title: String(p.title || '').trim(),
+      bodyHtml: p.selftext ? markdownToHtml(p.selftext) : '',
+    }));
+
+// The newest megathreads, newest first. Each one's body comes with it.
+async function archiveMegathreads() {
+  const after = new Date(Date.now() - ARCHIVE_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const posts = await archiveGet(
+    `/posts/search?subreddit=${SUBREDDIT}&title=Unseen%20Megathread&after=${after}&sort=desc&limit=25`
+  );
+  return archiveEntries(posts);
+}
+
+// The posts behind one read: Reddit's API with an app's credentials, else the
+// archive. 'listing' is the newest megathreads.
 async function readReddit(what, postId) {
   if (apiCredentials()) {
     const json = await apiGet(what === 'post' ? apiPaths.post(postId) : apiPaths[what]);
     return apiEntries(Array.isArray(json) ? json[0] : json);
   }
-  const url = what === 'post' ? postFeedUrl(postId) : what === 'listing' ? LISTING_FEED_URL : SEARCH_FEED_URL;
-  return parseFeedEntries(await fetchFeed(url));
-}
-
-async function fetchFeed(url) {
-  for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt++) {
-    const gap = fetchGapMs - (Date.now() - lastFetchAt);
-    if (gap > 0) await sleep(gap);
-    lastFetchAt = Date.now();
-
-    const res = await fetch(url, {
-      headers: { 'User-Agent': FEED_UA, Accept: 'application/atom+xml' },
-      redirect: 'follow',
-    });
-    if (res.ok) return res.text();
-    if (res.status !== 429 || attempt === FETCH_ATTEMPTS - 1) {
-      throw new Error(`Reddit ${res.status} ${res.statusText} for ${url}`);
-    }
-    await sleep(THROTTLED_BACKOFF_MS * (attempt + 1));
-  }
-}
-
-// Atom entries carry the post id in their link and the rendered body in
-// <content type="html">. Comment entries link one path segment deeper than the
-// post itself, which is how the post is told apart from replies to it.
-function parseFeedEntries(xml) {
-  const $ = cheerio.load(xml, { xmlMode: true });
-  const out = [];
-  $('entry').each((i, el) => {
-    const entry = $(el);
-    const link = entry.find('link').first().attr('href') || '';
-    const m = /\/comments\/([a-z0-9]+)\/([^/?#]*)\/?([^?#]*)/i.exec(link);
-    if (!m) return;
-    out.push({
-      postId: m[1],
-      isPost: !m[3],
-      title: entry.find('title').first().text().trim(),
-      bodyHtml: entry.find('content').first().text(),
-    });
-  });
-  return out;
+  if (what === 'post') return archiveEntries(await archiveGet(`/posts/ids?ids=${postId}`));
+  return archiveMegathreads();
 }
 
 function parseDateString(s) {
@@ -360,7 +371,7 @@ async function resolveToPostId(url) {
   let m = /\/comments\/([a-z0-9]+)/i.exec(url);
   if (m) return m[1];
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': FEED_UA }, redirect: 'follow' });
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, redirect: 'follow' });
     m = /\/comments\/([a-z0-9]+)/i.exec(res.url);
     return m ? m[1] : null;
   } catch (err) {
@@ -405,10 +416,24 @@ const isMegathread = (e) =>
 // week where it isn't. Screen and Scream megathreads carry the same shared
 // history list, so the first of either is the freshest source.
 async function discoverMegathread() {
-  for (const name of ['listing', 'search']) {
+  const sources = apiCredentials() ? ['listing', 'search'] : ['archive'];
+  for (const name of sources) {
     try {
-      const hit = (await readReddit(name)).find(isMegathread);
-      if (hit) return { ...hit, source: name };
+      const found = (await readReddit(name)).filter(isMegathread);
+      const hit = found[0];
+      if (hit) {
+        // Older threads stand in for the share links a body uses for its
+        // predecessors, which only Reddit itself can resolve.
+        olderThreads = found.slice(1).map((e) => e.postId);
+        for (const e of found.slice(1)) {
+          if (e.bodyHtml && !threadCache.has(e.postId)) {
+            try {
+              cacheThread(e.postId, e.title, e.bodyHtml);
+            } catch {}
+          }
+        }
+        return { ...hit, source: name };
+      }
     } catch (err) {
       logger.error(`unseen-lookup: megathread ${name} failed: ${err.message}`);
     }
@@ -442,8 +467,9 @@ async function recallMegathread() {
   }
 }
 
-async function findCurrentMegathreadId() {
+async function findCurrentMegathreadId({ fresh = false } = {}) {
   if (
+    !fresh &&
     currentMegathreadCache &&
     Date.now() - currentMegathreadCache.fetchedAt < CACHE_TTL_MS
   ) {
@@ -453,9 +479,7 @@ async function findCurrentMegathreadId() {
   const hit = await discoverMegathread();
   if (!hit) {
     const remembered = await recallMegathread();
-    const why = apiCredentials()
-      ? 'Reddit did not answer'
-      : 'Reddit needs an app now: set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET';
+    const why = apiCredentials() ? 'Reddit did not answer' : 'The Reddit archive did not answer';
     await jobStatus.failed('unseen', remembered ? `${why}. An older megathread is being used` : why);
     if (!remembered) return null;
     logger.warn(`unseen-lookup: megathread not found, reusing last known ${remembered}`);
@@ -525,6 +549,9 @@ async function lookupByDate(date, type) {
     if (oldest && date >= oldest) continue;
 
     // Queue predecessors for backwards walk.
+    for (const pid of olderThreads) {
+      if (!visited.has(pid)) queue.push(pid);
+    }
     for (const url of thread.predecessorUrls) {
       const pid = await resolveToPostId(url);
       if (pid && !visited.has(pid)) queue.push(pid);
@@ -650,8 +677,23 @@ async function resolveAndAssign(watchId, opts = {}) {
 
 // Clear in-memory caches. Called from the manual "Re-check Reddit" path so a
 // click immediately re-fetches the megathread instead of serving 12h-stale data.
+// The archive's search can take 15 seconds, longer than a tap on the
+// candidates waits, so the megathread is fetched at start and kept fresh here.
+const WARM_EVERY_MS = 6 * 60 * 60 * 1000;
+let warmTimer = null;
+function keepWarm() {
+  const warm = () =>
+    findCurrentMegathreadId({ fresh: true }).catch((err) =>
+      logger.error(`unseen-lookup: could not refresh the megathread: ${err.message}`)
+    );
+  setTimeout(warm, 20_000).unref();
+  warmTimer = setInterval(warm, WARM_EVERY_MS);
+  warmTimer.unref();
+}
+
 function clearCaches() {
   token = null;
+  olderThreads = [];
   threadCache.clear();
   currentMegathreadCache = null;
   rememberedId = null;
@@ -666,6 +708,7 @@ module.exports = {
   parseUnrevealed,
   parseDateString,
   clearCaches,
+  keepWarm,
   // exported for tests/scripts
   _internal: {
     loadThread,
@@ -673,8 +716,8 @@ module.exports = {
     setFetchGapMs: (ms) => {
       fetchGapMs = ms;
     },
-    parseFeedEntries,
     apiEntries,
+    markdownToHtml,
     threadCache,
     formatDateInTimeZone,
     lookupDatesForWatch,
