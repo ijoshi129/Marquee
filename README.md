@@ -247,6 +247,7 @@ All settings live in `.env` at the repo root (every field is documented inline i
 | `ALIST_MONTHLY_FEE` / `ALIST_TICKET_PRICE` / `ALIST_PREMIUM_SURCHARGE` | `27.71` / `16` / `5` | Prices behind the A-List savings estimate. Premium formats count as ticket + surcharge. |
 | `GMAIL_LABEL` / `GMAIL_AMC_FROM` | unset / `amctheatres.com` | Scan one Gmail label instead of All Mail, and the sender domain to match. Only for special filter setups. |
 | `TRUST_PROXY` | private proxies | Which proxies to trust for client IPs (hop count, addresses, or `false`). Only the rate limiter uses it. |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | unset | A Reddit script app, to read Unseen reveals straight from Reddit instead of the archive. See below. |
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. |
 | `DATABASE_IMPORT_LIMIT` | `200mb` | Max request body size for the database import API. |
 | `OWNER_PASSCODE` | unset | Passcode gating everything except the federation API. **Required before sharing your instance.** |
@@ -284,8 +285,19 @@ AMC sells Screen Unseen and Scream Unseen screenings without saying what the fil
 is, and the reservation email is no more forthcoming, so those watches arrive with
 no poster and no TMDB match. The community posts the answers in a megathread on
 [r/AMCsAList](https://www.reddit.com/r/AMCsAList/), which Marquee reads to fill them
-in once the reveal is up. Nothing to configure: it reads the subreddit's public Atom
-feed, no Reddit account or API key involved.
+in once the reveal is up. The same megathread lists AMC's rating and runtime for
+upcoming Unseens, which the likely-candidates list leans on.
+
+Nothing to configure. Reddit no longer lets logged-out apps read it, so Marquee reads
+the megathread from [Arctic Shift](https://arctic-shift.photon-reddit.com), a public
+Reddit archive. The archive keeps each week's megathread as first posted, so a reveal
+arrives with the next week's thread rather than the night of the screening.
+
+If you'd rather have reveals as soon as they're posted, give Marquee a Reddit app of
+your own (optional): at [reddit.com/prefs/apps](https://www.reddit.com/prefs/apps)
+create a **script** app with `http://localhost` as the redirect URI, and put its ID
+(the string under the name) and secret in `.env` as `REDDIT_CLIENT_ID` and
+`REDDIT_CLIENT_SECRET`. Only public posts are read; no Reddit password is involved.
 
 The reveal usually isn't posted until after the screening, so a fresh Unseen stays
 unidentified for a while. That's expected. The film sheet has a **Re-check** button

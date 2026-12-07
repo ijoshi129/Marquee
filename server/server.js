@@ -199,6 +199,7 @@ app.get(/^\/(?!api\/|health$).*/, (req, res) => {
     statusMonitor.start();
     showtimeReminder.start();
     nowPlayingAlerts.start();
+    require('./services/unseen-lookup').keepWarm();
     if (federation.isEnabled()) {
       tailcat.start().catch((err) => logger.error({ err }, 'tailcat: could not start'));
     }
