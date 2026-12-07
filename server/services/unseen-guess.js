@@ -13,6 +13,7 @@
 const logger = require('../logger');
 const tmdb = require('./tmdb');
 const unseenLookup = require('./unseen-lookup');
+const fandango = require('./fandango');
 
 const DAY = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 24;
@@ -66,6 +67,9 @@ function assess(facts, { screening, kind, rating, runtime, studios }) {
 
   // A re-release of an older film opens "this month" too, and is never it.
   if (facts.first_release && daysBetween(facts.first_release, screening) > 400) return null;
+
+  // Already in US cinemas, even a limited run in one city, so no mystery.
+  if (facts.us_dates.some((d) => d.date <= screening)) return null;
 
   const opens = usOpening(facts, screening);
   if (!opens) return null;
@@ -121,7 +125,20 @@ function fitOf(points) {
   return 'long';
 }
 
-async function build({ date, kind, rating: listed }) {
+// Titles AMC is already selling at the theatre that day. A film on the board
+// is not a mystery. A board that will not load just means no titles ruled out.
+async function onBoard(theatre, date) {
+  if (!theatre) return new Set();
+  try {
+    const board = await fandango.showtimes(theatre, date);
+    return new Set(board.films.filter((f) => !/unseen/i.test(f.title)).map((f) => norm(f.title)));
+  } catch (err) {
+    logger.warn(`unseen-guess: no board for ${theatre} on ${date}: ${err.message}`);
+    return new Set();
+  }
+}
+
+async function build({ date, kind, rating: listed, theatre }) {
   let clues = null;
   try {
     clues = await unseenLookup.cluesFor(date, kind);
@@ -145,14 +162,15 @@ async function build({ date, kind, rating: listed }) {
   const to = addDays(date, WINDOW_DAYS);
   // Rated films first, then the best known of everything opening: a small
   // film often has no rating on TMDB until the week it opens.
-  const lists = await Promise.all([
+  const [rated, opening, showing] = await Promise.all([
     rating ? tmdb.discoverOpening({ from, to, certification: rating }) : Promise.resolve([]),
     tmdb.discoverOpening({ from, to }),
+    onBoard(theatre, date),
   ]);
   const seen = new Set();
   const pool = [];
-  for (const film of [...lists[0], ...lists[1]]) {
-    if (seen.has(film.tmdb_id)) continue;
+  for (const film of [...rated, ...opening]) {
+    if (seen.has(film.tmdb_id) || showing.has(norm(film.title))) continue;
     seen.add(film.tmdb_id);
     pool.push(film);
     if (pool.length >= MAX_DETAILS) break;
@@ -164,6 +182,7 @@ async function build({ date, kind, rating: listed }) {
     pool.map(async (film) => {
       try {
         const facts = await tmdb.releaseFacts(film.tmdb_id);
+        if (showing.has(norm(facts.title))) return;
         const verdict = assess(facts, context);
         if (!verdict) return;
         // Being better known settles a tie and nothing more.
@@ -188,11 +207,11 @@ async function build({ date, kind, rating: listed }) {
   return { basis, revealed: null, candidates: scored.slice(0, MAX_SHOWN) };
 }
 
-async function guesses({ date, kind, rating }) {
-  const key = `${date}|${kind}|${rating || ''}`;
+async function guesses({ date, kind, rating, theatre }) {
+  const key = `${date}|${kind}|${rating || ''}|${theatre || ''}`;
   const hit = cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.promise;
-  const promise = build({ date, kind, rating });
+  const promise = build({ date, kind, rating, theatre });
   const entry = { promise, expires: Date.now() + CACHE_MS };
   cache.set(key, entry);
   promise.catch(() => {

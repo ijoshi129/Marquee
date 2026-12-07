@@ -102,7 +102,8 @@ router.get('/unseen-guesses', async (req, res) => {
     return res.status(400).json({ error: 'date and kind are required' });
   }
   try {
-    res.json(await unseenGuess.guesses({ date, kind, rating }));
+    const theatre = /^[A-Za-z]{5}$/.test(String(req.query.theatre || '')) ? String(req.query.theatre).toUpperCase() : null;
+    res.json(await unseenGuess.guesses({ date, kind, rating, theatre }));
   } catch (err) {
     logger.warn(`now-playing: unseen guesses failed for ${date}: ${err.message}`);
     res.status(502).json({ error: 'Could not work out candidates right now' });

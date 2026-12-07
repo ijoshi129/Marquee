@@ -5,11 +5,13 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://test/test';
 const tmdb = require('../services/tmdb');
 const unseenLookup = require('../services/unseen-lookup');
 const unseenGuess = require('../services/unseen-guess');
+const fandango = require('../services/fandango');
 
 const { assess, usOpening, fitOf } = unseenGuess._internal;
 
-const real = { discover: tmdb.discoverOpening, facts: tmdb.releaseFacts, clues: unseenLookup.cluesFor, key: process.env.TMDB_API_KEY };
+const real = { showtimes: fandango.showtimes, discover: tmdb.discoverOpening, facts: tmdb.releaseFacts, clues: unseenLookup.cluesFor, key: process.env.TMDB_API_KEY };
 afterEach(() => {
+  fandango.showtimes = real.showtimes;
   tmdb.discoverOpening = real.discover;
   tmdb.releaseFacts = real.facts;
   unseenLookup.cluesFor = real.clues;
@@ -170,4 +172,35 @@ test('guesses says so when there is no TMDB key to search with', async () => {
   const calls = stubTmdb([film()]);
   const out = await unseenGuess.guesses({ date: SCREENING, kind: 'screen', rating: 'PG' });
   assert.deepEqual([out.needs_key, out.candidates.length, calls.discover.length, out.basis.runtime_minutes], [true, 0, 0, 114]);
+});
+
+test('assess: a film already in US cinemas before the Unseen is never it', () => {
+  // A limited run in one city counts, even with the wide opening still to come.
+  const limited = film({ us_dates: [{ date: '2026-11-10', type: 2 }, { date: '2026-11-27', type: 3 }] });
+  assert.equal(assess(limited, CTX), null);
+  assert.equal(assess(film({ us_dates: [{ date: SCREENING, type: 2 }] }), CTX), null);
+  assert.notEqual(assess(film(), CTX), null);
+});
+
+test('guesses leaves out a film already on the theatre board that day', async () => {
+  process.env.TMDB_API_KEY = 'test-key';
+  unseenLookup.cluesFor = async () => ({ revealed: null, rating: 'PG', runtime: 114, studios: {} });
+  stubTmdb([film({ tmdb_id: 1, title: 'On Sale Now' }), film({ tmdb_id: 2, title: 'Still Secret' })]);
+  const asked = [];
+  fandango.showtimes = async (theatre, date) => {
+    asked.push([theatre, date]);
+    return { films: [{ title: 'On Sale: Now' }, { title: 'AMC Screen Unseen: November 16' }] };
+  };
+  const out = await unseenGuess.guesses({ date: SCREENING, kind: 'screen', rating: 'PG', theatre: 'AABPS' });
+  assert.deepEqual(asked, [['AABPS', SCREENING]]);
+  assert.deepEqual(out.candidates.map((c) => c.title), ['Still Secret']);
+});
+
+test('guesses still answers when the board will not load', async () => {
+  process.env.TMDB_API_KEY = 'test-key';
+  unseenLookup.cluesFor = async () => ({ revealed: null, rating: 'PG', runtime: 114, studios: {} });
+  stubTmdb([film({ tmdb_id: 1, title: 'Still Secret' })]);
+  fandango.showtimes = async () => { throw new Error('down'); };
+  const out = await unseenGuess.guesses({ date: SCREENING, kind: 'screen', rating: 'PG', theatre: 'AABPS' });
+  assert.deepEqual(out.candidates.map((c) => c.title), ['Still Secret']);
 });

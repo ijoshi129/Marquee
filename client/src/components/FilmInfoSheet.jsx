@@ -17,13 +17,13 @@ const FIT = { strong: 'Strong fit', possible: 'Possible', long: 'Long shot' };
 // Guesses at what a mystery screening is. Nothing is fetched or shown until
 // the owner asks: for someone who likes the surprise, even a shortlist is a
 // spoiler.
-function UnseenGuesses({ film, date, guess, setGuess, onOpen }) {
+function UnseenGuesses({ film, date, theatre, guess, setGuess, onOpen }) {
   const { state, data, err } = guess;
 
   function reveal() {
     setGuess({ state: 'loading' });
     api
-      .npUnseenGuesses(date, film.unseen, film.rating)
+      .npUnseenGuesses(date, film.unseen, film.rating, theatre)
       .then((d) => setGuess({ state: 'shown', data: d }))
       .catch((e) => setGuess({ state: 'failed', err: e.message }));
   }
@@ -88,7 +88,7 @@ function UnseenGuesses({ film, date, guess, setGuess, onOpen }) {
 
 // More about a film on the board. The listing's own details show at once; the
 // synopsis, cast, score and trailer arrive from TMDB a moment later.
-export default function FilmInfoSheet({ film: listed, date, onClose }) {
+export default function FilmInfoSheet({ film: listed, date, theatre, onClose }) {
   // A candidate opened from an Unseen's guesses, shown in place of the Unseen.
   const [candidate, setCandidate] = useState(null);
   // Held here so the list is still open after looking at one candidate.
@@ -177,6 +177,7 @@ export default function FilmInfoSheet({ film: listed, date, onClose }) {
               <UnseenGuesses
                 film={film}
                 date={date}
+                theatre={theatre}
                 guess={guess}
                 setGuess={setGuess}
                 onOpen={(c) => setCandidate({ ...c, genres: [], rating: null })}
