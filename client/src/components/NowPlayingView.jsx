@@ -439,7 +439,7 @@ export default function NowPlayingView({ onOpenWatch, focus }) {
         ))}
       </div>
 
-      {about && <FilmInfoSheet film={about} date={shownDate} onClose={() => setAbout(null)} />}
+      {about && <FilmInfoSheet film={about} date={shownDate} theatre={activeId} onClose={() => setAbout(null)} />}
 
       {seat && (
         <SeatMapSheet
