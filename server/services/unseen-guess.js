@@ -28,6 +28,9 @@ const RUNTIME_SLACK = 6;
 const MAX_DETAILS = 28;
 const MAX_SHOWN = 6;
 const CACHE_MS = 6 * 60 * 60 * 1000;
+// Reddit allows about one request a minute, so a cold lookup can take minutes
+// and the proxy gives up long before. Past this, guess from the listing alone.
+const cluesWaitMs = () => Number(process.env.UNSEEN_CLUES_WAIT_MS) || 8000;
 const cache = new Map();
 
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
@@ -127,6 +130,15 @@ function fitOf(points) {
 
 // Titles AMC is already selling at the theatre that day. A film on the board
 // is not a mystery. A board that will not load just means no titles ruled out.
+function withinTime(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Reddit took over ${ms / 1000}s`)), ms);
+  });
+  promise.catch(() => {});
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 async function onBoard(theatre, date) {
   if (!theatre) return new Set();
   try {
@@ -141,7 +153,7 @@ async function onBoard(theatre, date) {
 async function build({ date, kind, rating: listed, theatre }) {
   let clues = null;
   try {
-    clues = await unseenLookup.cluesFor(date, kind);
+    clues = await withinTime(unseenLookup.cluesFor(date, kind), cluesWaitMs());
   } catch (err) {
     logger.warn(`unseen-guess: no clues from the megathread for ${date}: ${err.message}`);
   }

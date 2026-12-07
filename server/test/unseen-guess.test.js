@@ -204,3 +204,19 @@ test('guesses still answers when the board will not load', async () => {
   const out = await unseenGuess.guesses({ date: SCREENING, kind: 'screen', rating: 'PG', theatre: 'AABPS' });
   assert.deepEqual(out.candidates.map((c) => c.title), ['Still Secret']);
 });
+
+test('guesses does not wait on a slow Reddit: it goes on from the listing', async () => {
+  process.env.TMDB_API_KEY = 'test-key';
+  process.env.UNSEEN_CLUES_WAIT_MS = '50';
+  unseenLookup.cluesFor = () => new Promise(() => {});
+  stubTmdb([film({ tmdb_id: 1, title: 'Still Secret' })]);
+  const t0 = Date.now();
+  try {
+    const out = await unseenGuess.guesses({ date: SCREENING, kind: 'screen', rating: 'PG' });
+    assert.ok(Date.now() - t0 < 2000);
+    assert.deepEqual(out.basis, { rating: 'PG', runtime_minutes: null, from_megathread: false });
+    assert.deepEqual(out.candidates.map((c) => c.title), ['Still Secret']);
+  } finally {
+    delete process.env.UNSEEN_CLUES_WAIT_MS;
+  }
+});
