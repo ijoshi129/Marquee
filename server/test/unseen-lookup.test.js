@@ -159,12 +159,16 @@ test('megathread discovery takes the newest megathread from the archive, body an
   const state = stubState(null);
 
   assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1y4g3ra');
-  assert.equal(urls.length, 1);
-  assert.match(urls[0], /arctic-shift\.photon-reddit\.com\/api\/posts\/search\?subreddit=AMCsAList&title=Unseen%20Megathread/);
+  // Recent posts by date (the archive refuses title searches when busy), then
+  // the megathreads' bodies by id.
+  assert.equal(urls.length, 2);
+  assert.match(urls[0], /arctic-shift\.photon-reddit\.com\/api\/posts\/search\?subreddit=AMCsAList&after=\d+&sort=desc/);
+  assert.ok(!/title=/.test(urls[0]));
+  assert.match(urls[1], /\/posts\/ids\?ids=1y4g3ra,1xuj0cm$/);
   assert.equal(state.value, '1y4g3ra');
   const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
   assert.equal(hit.title, 'The Long Walk');
-  assert.equal(urls.length, 1);
+  assert.equal(urls.length, 2);
   const clues = await unseenLookup.cluesFor('2026-12-07', 'screen');
   assert.deepEqual([clues.rating, clues.runtime, clues.revealed], ['R', 118, null]);
 });
@@ -180,12 +184,24 @@ test('an older reveal is found in an older megathread without asking Reddit', as
   assert.ok(urls.every((u) => /arctic-shift/.test(u)));
 });
 
+test('only megathreads are fetched in full, and the listing pages back to find them', async () => {
+  const chatter = Array.from({ length: 100 }, (_, i) => ({ id: `c${i}`, title: 'Weekly chat', created_utc: 2000 - i }));
+  const urls = stubArchive((url) => {
+    if (/\/posts\/ids/.test(url)) return [archivePost('1y4g3ra', 'AMC Screen Unseen Megathread - Dec 7 2026')];
+    return /before=1901/.test(url) ? [{ id: '1y4g3ra', title: 'AMC Screen Unseen Megathread - Dec 7 2026', created_utc: 1800 }] : chatter;
+  });
+  stubState(null);
+  assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1y4g3ra');
+  assert.equal(urls.length, 3);
+  assert.match(urls[2], /ids=1y4g3ra$/);
+});
+
 test('a busy archive is asked again before giving up', async () => {
   let n = 0;
   stubArchive(() => (++n === 1 ? { error: 'Timeout. Maybe slow down a bit' } : [archivePost('1y4g3ra')]));
   stubState(null);
   assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1y4g3ra');
-  assert.equal(n, 2);
+  assert.equal(n, 3);
 });
 
 test('megathread discovery reuses the last known thread when the archive is down', async () => {
