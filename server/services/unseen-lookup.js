@@ -28,7 +28,7 @@ const jobStatus = require('./job-status');
 const USER_AGENT = 'marquee/1.0 (self-hosted AMC tracker; +https://github.com/ijoshi129/marquee)';
 const SUBREDDIT = 'AMCsAList';
 const ARCHIVE = 'https://arctic-shift.photon-reddit.com/api';
-const ARCHIVE_SEARCH_DAYS = 120;
+const ARCHIVE_SEARCH_DAYS = 60;
 const API = 'https://oauth.reddit.com';
 const TOKEN_URL = 'https://www.reddit.com/api/v1/access_token';
 // Reddit asks API clients to name themselves as platform:app:version.
@@ -187,13 +187,28 @@ const archiveEntries = (posts) =>
       bodyHtml: p.selftext ? markdownToHtml(p.selftext) : '',
     }));
 
-// The newest megathreads, newest first. Each one's body comes with it.
+// The newest megathreads, newest first, bodies and all. The archive refuses
+// title searches when busy, so recent posts are listed by date (titles only),
+// the megathreads picked out here, then fetched by id.
+const ARCHIVE_PAGES = 4;
+const ARCHIVE_THREADS = 6;
 async function archiveMegathreads() {
-  const after = new Date(Date.now() - ARCHIVE_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const posts = await archiveGet(
-    `/posts/search?subreddit=${SUBREDDIT}&title=Unseen%20Megathread&after=${after}&sort=desc&limit=25`
-  );
-  return archiveEntries(posts);
+  const ids = [];
+  let before = '';
+  const after = Math.floor((Date.now() - ARCHIVE_SEARCH_DAYS * 24 * 60 * 60 * 1000) / 1000);
+  for (let page = 0; page < ARCHIVE_PAGES && ids.length < ARCHIVE_THREADS; page++) {
+    const posts = await archiveGet(
+      `/posts/search?subreddit=${SUBREDDIT}&after=${after}${before}&sort=desc&limit=100&fields=id,title,created_utc`
+    );
+    for (const p of posts) {
+      if (isMegathread({ isPost: true, title: String(p.title || '') }) && ids.length < ARCHIVE_THREADS) ids.push(p.id);
+    }
+    if (posts.length < 100) break;
+    before = `&before=${posts[posts.length - 1].created_utc}`;
+  }
+  if (!ids.length) return [];
+  const bodies = archiveEntries(await archiveGet(`/posts/ids?ids=${ids.join(',')}`));
+  return ids.map((id) => bodies.find((e) => e.postId === id)).filter(Boolean);
 }
 
 // The posts behind one read: Reddit's API with an app's credentials, else the
