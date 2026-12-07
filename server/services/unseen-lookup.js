@@ -2,15 +2,16 @@
 // r/AMCsAList megathreads. The current sticky megathread lists recent reveals;
 // older megathreads cover ranges (1-22, 21-32, ...) and are linked from the body.
 //
-// Reddit gates logged-out HTML (old.reddit.com redirects to /login) and 403s
-// its JSON API, but still serves Atom feeds to readers — and a feed entry's
-// <content> is the same rendered post body the old scraper read off the page,
-// so the parsing below is unchanged. One fetch per ~12h per megathread —
-// negligible traffic, no account or API key involved.
+// Reddit is read through its API with an app's own credentials
+// (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET, app-only, no Reddit password).
+// Logged-out readers lost the JSON API, then search feeds (Nov 2026), then
+// every feed (Dec 2026: rss.reddit.com answers "Not Found" for any
+// subreddit), so without credentials the feeds are still tried but nothing
+// comes back. Either way a post arrives as the same rendered body HTML, so the
+// parsing below does not care which route it came by.
 //
-// Which feeds stay open to logged-out readers shifts (search started 403ing in
-// Nov 2026), so the megathread is found three ways, in order: the subreddit
-// listing, search, then the last id that worked, kept in app_state.
+// The megathread is found three ways, in order: the subreddit listing, search,
+// then the last id that worked, kept in app_state.
 
 const cheerio = require('cheerio');
 const { pool } = require('../db');
@@ -27,6 +28,17 @@ const SEARCH_FEED_URL =
   '?q=screen+unseen+megathread&restrict_sr=1&sort=new&t=year';
 const postFeedUrl = (postId) =>
   `https://www.reddit.com/r/${SUBREDDIT}/comments/${postId}.rss?limit=1`;
+
+const API = 'https://oauth.reddit.com';
+const TOKEN_URL = 'https://www.reddit.com/api/v1/access_token';
+// Reddit asks API clients to name themselves as platform:app:version.
+const API_UA = 'server:marquee:1.0 (self-hosted AMC tracker; +https://github.com/ijoshi129/marquee)';
+const API_GAP_MS = 700;
+const apiPaths = {
+  listing: `/r/${SUBREDDIT}/hot?limit=25&raw_json=1`,
+  search: `/r/${SUBREDDIT}/search?q=screen+unseen+megathread&restrict_sr=1&sort=new&t=year&limit=25&raw_json=1`,
+  post: (postId) => `/comments/${postId}?limit=1&depth=1&raw_json=1`,
+};
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 // A remembered megathread stops gaining reveals once its successor is posted,
@@ -72,6 +84,79 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // megathreads would otherwise trigger. Space them out, and back off further
 // when throttled anyway before giving up on that thread.
 let lastFetchAt = 0;
+
+function apiCredentials() {
+  const id = (process.env.REDDIT_CLIENT_ID || '').trim();
+  const secret = (process.env.REDDIT_CLIENT_SECRET || '').trim();
+  return id && secret ? { id, secret } : null;
+}
+
+let token = null; // { value, expiresAt }
+async function apiToken(creds) {
+  if (token && token.expiresAt - Date.now() > 60_000) return token.value;
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${creds.id}:${creds.secret}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': API_UA,
+    },
+    body: 'grant_type=client_credentials',
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.access_token) {
+    throw new Error(`Reddit refused the app credentials (${res.status}${body.error ? ` ${body.error}` : ''})`);
+  }
+  token = { value: body.access_token, expiresAt: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
+  return token.value;
+}
+
+async function apiGet(path) {
+  const creds = apiCredentials();
+  for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt++) {
+    const gap = Math.min(fetchGapMs, API_GAP_MS) - (Date.now() - lastFetchAt);
+    if (gap > 0) await sleep(gap);
+    lastFetchAt = Date.now();
+    const res = await fetch(API + path, {
+      headers: { Authorization: `Bearer ${await apiToken(creds)}`, 'User-Agent': API_UA },
+    });
+    if (res.ok) return res.json();
+    if (res.status === 401 && attempt < FETCH_ATTEMPTS - 1) {
+      token = null;
+      continue;
+    }
+    if (res.status !== 429 || attempt === FETCH_ATTEMPTS - 1) {
+      throw new Error(`Reddit API ${res.status} ${res.statusText} for ${path.split('?')[0]}`);
+    }
+    await sleep(THROTTLED_BACKOFF_MS * (attempt + 1));
+  }
+}
+
+// A listing's posts, shaped like feed entries. raw_json=1 keeps selftext_html
+// unescaped, so it is the same body HTML a feed entry carried.
+function apiEntries(listing) {
+  const children = (listing && listing.data && listing.data.children) || [];
+  return children
+    .filter((c) => c && c.kind === 't3' && c.data && c.data.id)
+    .map((c) => ({
+      postId: c.data.id,
+      isPost: true,
+      title: String(c.data.title || '').trim(),
+      bodyHtml: c.data.selftext_html || '',
+    }));
+}
+
+// The posts behind one of the three reads, by API when there are credentials,
+// else by feed.
+async function readReddit(what, postId) {
+  if (apiCredentials()) {
+    const json = await apiGet(what === 'post' ? apiPaths.post(postId) : apiPaths[what]);
+    return apiEntries(Array.isArray(json) ? json[0] : json);
+  }
+  const url = what === 'post' ? postFeedUrl(postId) : what === 'listing' ? LISTING_FEED_URL : SEARCH_FEED_URL;
+  return parseFeedEntries(await fetchFeed(url));
+}
+
 async function fetchFeed(url) {
   for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt++) {
     const gap = fetchGapMs - (Date.now() - lastFetchAt);
@@ -307,7 +392,7 @@ async function loadThread(postId) {
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached;
 
   // limit=1 because only the post body matters — the comment tree is dead weight.
-  const entries = parseFeedEntries(await fetchFeed(postFeedUrl(postId)));
+  const entries = await readReddit('post', postId);
   const post = entries.find((e) => e.isPost && e.bodyHtml);
   if (!post) throw new Error(`no post body for ${postId}`);
   return cacheThread(postId, post.title, post.bodyHtml);
@@ -320,9 +405,9 @@ const isMegathread = (e) =>
 // week where it isn't. Screen and Scream megathreads carry the same shared
 // history list, so the first of either is the freshest source.
 async function discoverMegathread() {
-  for (const [name, url] of [['listing', LISTING_FEED_URL], ['search', SEARCH_FEED_URL]]) {
+  for (const name of ['listing', 'search']) {
     try {
-      const hit = parseFeedEntries(await fetchFeed(url)).find(isMegathread);
+      const hit = (await readReddit(name)).find(isMegathread);
       if (hit) return { ...hit, source: name };
     } catch (err) {
       logger.error(`unseen-lookup: megathread ${name} failed: ${err.message}`);
@@ -368,12 +453,10 @@ async function findCurrentMegathreadId() {
   const hit = await discoverMegathread();
   if (!hit) {
     const remembered = await recallMegathread();
-    await jobStatus.failed(
-      'unseen',
-      remembered
-        ? 'Reddit refused the megathread feeds, so an older thread is being used'
-        : 'Reddit refused the megathread feeds'
-    );
+    const why = apiCredentials()
+      ? 'Reddit did not answer'
+      : 'Reddit needs an app now: set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET';
+    await jobStatus.failed('unseen', remembered ? `${why}. An older megathread is being used` : why);
     if (!remembered) return null;
     logger.warn(`unseen-lookup: megathread not found, reusing last known ${remembered}`);
     currentMegathreadCache = {
@@ -383,9 +466,8 @@ async function findCurrentMegathreadId() {
     return remembered;
   }
 
-  // Both feeds carry the post body, so cache it here rather than spend a
-  // second request on the thread: Reddit allows logged-out readers about one
-  // a minute.
+  // The listing carries the post body, so cache it here rather than spend a
+  // second request on the thread.
   if (hit.bodyHtml) {
     try {
       cacheThread(hit.postId, hit.title, hit.bodyHtml);
@@ -569,6 +651,7 @@ async function resolveAndAssign(watchId, opts = {}) {
 // Clear in-memory caches. Called from the manual "Re-check Reddit" path so a
 // click immediately re-fetches the megathread instead of serving 12h-stale data.
 function clearCaches() {
+  token = null;
   threadCache.clear();
   currentMegathreadCache = null;
   rememberedId = null;
@@ -591,6 +674,7 @@ module.exports = {
       fetchGapMs = ms;
     },
     parseFeedEntries,
+    apiEntries,
     threadCache,
     formatDateInTimeZone,
     lookupDatesForWatch,

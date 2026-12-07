@@ -235,3 +235,82 @@ test('the revealed and unrevealed readings of one thread do not overlap', () => 
   assert.equal('runtime' in revealed[0], false);
   assert.equal(parseUnrevealed($, md).length, 3);
 });
+
+function stubRedditApi(respond) {
+  const calls = [];
+  global.fetch = async (url, opts = {}) => {
+    calls.push({ url, auth: (opts.headers || {}).Authorization || '' });
+    if (/access_token/.test(url)) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+    }
+    const r = respond(url);
+    return typeof r === 'number'
+      ? { ok: false, status: r, statusText: 'Nope', json: async () => ({}) }
+      : { ok: true, status: 200, json: async () => r };
+  };
+  return calls;
+}
+
+const apiPost = (id, title = 'AMC Screen Unseen Megathread - November 9 2026') => ({
+  kind: 't3',
+  data: { id, title, selftext_html: MEGATHREAD_HTML },
+});
+
+test('with app credentials the megathread is read through the API, not the feeds', async () => {
+  process.env.REDDIT_CLIENT_ID = 'cid';
+  process.env.REDDIT_CLIENT_SECRET = 'secret';
+  try {
+    const calls = stubRedditApi((url) =>
+      /\/hot\?/.test(url) ? { kind: 'Listing', data: { children: [apiPost('1chat', 'Weekly chat'), apiPost('1xapi')] } } : 404
+    );
+    const state = stubState(null);
+
+    assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1xapi');
+    assert.equal(state.value, '1xapi');
+    assert.match(calls[0].url, /api\/v1\/access_token/);
+    assert.match(calls[0].auth, /^Basic /);
+    assert.match(calls[1].url, /^https:\/\/oauth\.reddit\.com\/r\/AMCsAList\/hot\?/);
+    assert.equal(calls[1].auth, 'Bearer tok');
+    assert.ok(!calls.some((c) => /\.rss/.test(c.url)));
+
+    const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
+    assert.equal(hit.title, 'The Long Walk');
+    assert.equal(calls.length, 2);
+  } finally {
+    delete process.env.REDDIT_CLIENT_ID;
+    delete process.env.REDDIT_CLIENT_SECRET;
+  }
+});
+
+test('through the API a thread is read from the post listing', async () => {
+  process.env.REDDIT_CLIENT_ID = 'cid';
+  process.env.REDDIT_CLIENT_SECRET = 'secret';
+  try {
+    const calls = stubRedditApi((url) =>
+      /\/comments\/1xold\?/.test(url) ? [{ kind: 'Listing', data: { children: [apiPost('1xold')] } }, { kind: 'Listing', data: { children: [] } }] : 403
+    );
+    stubState('1xold');
+    const hit = await unseenLookup.lookupByDate('2026-06-01', 'screen');
+    assert.equal(hit.title, 'The Long Walk');
+    assert.ok(calls.some((c) => /oauth\.reddit\.com\/comments\/1xold\?/.test(c.url)));
+  } finally {
+    delete process.env.REDDIT_CLIENT_ID;
+    delete process.env.REDDIT_CLIENT_SECRET;
+  }
+});
+
+test('bad app credentials fall back to the remembered thread and say why', async () => {
+  process.env.REDDIT_CLIENT_ID = 'cid';
+  process.env.REDDIT_CLIENT_SECRET = 'wrong';
+  try {
+    global.fetch = async (url) =>
+      /access_token/.test(url)
+        ? { ok: false, status: 401, json: async () => ({ error: 'invalid_grant' }) }
+        : { ok: false, status: 403, statusText: 'Forbidden', json: async () => ({}) };
+    stubState('1xold');
+    assert.equal(await unseenLookup._internal.findCurrentMegathreadId(), '1xold');
+  } finally {
+    delete process.env.REDDIT_CLIENT_ID;
+    delete process.env.REDDIT_CLIENT_SECRET;
+  }
+});
