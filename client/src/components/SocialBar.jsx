@@ -83,7 +83,7 @@ export default function SocialBar({ item, onChanged, defaultOpen = false }) {
               {busy ? '…' : '↑'}
             </button>
           </form>
-          {failed && <div className="cmt-error">Couldn’t post — try again.</div>}
+          {failed && <div className="cmt-error">Couldn’t post. Try again.</div>}
         </div>
       )}
     </div>

@@ -767,3 +767,24 @@ test('layoutOf: keeps where every seat is, not who has it', () => {
   assert.equal(l.auditorium, '7');
   assert.deepEqual(l.seats, [{ id: 'G8', row: 'G', x: 1, y: 2, w: 3, h: 4, kind: 'standard' }]);
 });
+
+test('a film TMDB names differently is found, but only when nothing matches exactly', async () => {
+  tmdb.search = async (q) =>
+    /Ramayana/.test(q)
+      ? [result('Ramayana', 1976, 3), result('Ramayana: Rise of a Legend', 2026, 55), result('Ramayana: Part Two', 2028, 2)]
+      : /Dune/.test(q)
+        ? [result('Dune', 2021, 66), result('Dune', 1984, 20)]
+        : [result('Avatar', 2009, 80), result('Avatar: The Way of Water', 2022, 90)];
+  const [ramayana, dune, avatar] = await Promise.all([
+    nowPlaying.tmdbPoster('Ramayana', 2026),
+    nowPlaying.tmdbPoster('Dune: Part One Reissue', 2026),
+    nowPlaying.tmdbPoster('Avatar', 2009),
+  ]);
+  const P = 'https://image.tmdb.org/t/p/w185/';
+  // The old film of the exact name is out of the year; the new one with a subtitle is it.
+  assert.equal(ramayana, `${P}RamayanaRiseofaLegend2026.jpg`);
+  // "Part One" is the cinema's name for TMDB's "Dune"; a re-release ignores the year.
+  assert.equal(dune, `${P}Dune2021.jpg`);
+  // An exact title always wins over a longer one.
+  assert.equal(avatar, `${P}Avatar2009.jpg`);
+});

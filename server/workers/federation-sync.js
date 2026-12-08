@@ -19,7 +19,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 async function fetchFeed(friend) {
   if (!tailcat.isTailcatUrl(friend.friend_url)) {
-    throw new Error('Old web link. Ask them for their Tailcat link and paste it under Their link');
+    throw new Error('Old web link. Ask them for their Tailcat link');
   }
   const resp = await fetchWithTimeout(`${friend.friend_url}/feed`, {}, REQUEST_TIMEOUT_MS);
   if (resp.status === 401 || resp.status === 404) {

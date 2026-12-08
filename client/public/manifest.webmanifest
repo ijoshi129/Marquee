@@ -1,7 +1,7 @@
 {
-  "name": "Marquee — Cinema Diary",
+  "name": "Marquee: Cinema Diary",
   "short_name": "Marquee",
-  "description": "Your private theatre — every movie you've watched, on one wall.",
+  "description": "Your private theatre: every movie you've watched, on one wall.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

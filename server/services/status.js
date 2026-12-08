@@ -3,6 +3,8 @@
 // queries for trouble a job can't see in itself (an email that never parsed, a
 // film that ran out of retries, a friend whose instance stopped answering).
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { pool } = require('../db');
 const logger = require('../logger');
 const jobStatus = require('./job-status');
@@ -20,6 +22,25 @@ const DAY = 24 * HOUR;
 // How long a job must stay broken before the owner is told. Shorter and a
 // Reddit hiccup or a friend's reboot becomes a notification.
 const ALERT_AFTER_MS = DAY;
+
+function newestBackupFile() {
+  const dir = process.env.BACKUP_DIR;
+  if (!dir) return null;
+  try {
+    let best = null;
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^marquee-\d{4}-\d{2}-\d{2}\.sql\.gz$/.test(name)) continue;
+      const st = fs.statSync(path.join(dir, name));
+      if (!best || st.mtimeMs > best.mtimeMs) best = { mtimeMs: st.mtimeMs, size: st.size, at: st.mtime.toISOString() };
+    }
+    return best;
+  } catch {
+    return null;
+  }
+}
+// One alert is easy to miss or clear, so a job still broken is raised again
+// each week.
+const REMIND_EVERY_MS = 7 * DAY;
 
 const UNSEEN_SQL = `(tags && ARRAY['Screen Unseen', 'Scream Unseen'] OR title ~* 'AMC\\s+(Screen|Scream)\\s+Unseen')`;
 const SKIPPED_SQL = `status IN ('cancelled', 'no_show')`;
@@ -166,7 +187,12 @@ const JOBS = [
     off: 'No backup folder is set',
     async describe(state) {
       const size = state.detail && state.detail.size_bytes;
-      if (!state.last_ok_at) return { summary: 'No backup yet' };
+      if (!state.last_ok_at) {
+        // A backup made before this Marquee recorded its runs still counts.
+        const newest = newestBackupFile();
+        if (newest) return { summary: `Last backup, ${fileSize(newest.size)}`, summary_at: newest.at };
+        return { summary: 'First backup tonight' };
+      }
       return {
         summary: size ? `Last backup, ${fileSize(size)}` : 'Last backup',
         summary_at: state.last_ok_at,
@@ -234,7 +260,7 @@ function assess(def, state, enabled, now = Date.now()) {
       level: 'fail',
       stale: true,
       since: new Date(Date.parse(heard) + def.staleMs).toISOString(),
-      problem: state.last_run_at ? 'Has stopped running' : 'Has not run',
+      problem: state.last_run_at ? 'Has stopped running' : 'No run recorded',
     };
   }
   if (!state.last_run_at) return { level: 'idle' };
@@ -247,12 +273,13 @@ function alertFor(def, state, verdict, now = Date.now()) {
   if (verdict.level !== 'fail') return null;
   if (now - Date.parse(verdict.since) < ALERT_AFTER_MS) return null;
   if (!verdict.stale && (state.failures || 0) < 2) return null;
+  const week = Math.floor((now - Date.parse(verdict.since) - ALERT_AFTER_MS) / REMIND_EVERY_MS);
+  const days = Math.floor((now - Date.parse(verdict.since)) / DAY);
+  const verb = verdict.stale ? 'not running' : 'failing';
   return {
     key: def.key,
-    dedupeKey: `status:${def.key}:${verdict.stale ? 'stale:' : ''}${verdict.since}`,
-    title: verdict.stale
-      ? `${def.name}: not running for over a day`
-      : `${def.name}: failing for over a day`,
+    dedupeKey: `status:${def.key}:${verdict.stale ? 'stale:' : ''}${verdict.since}${week ? `:w${week}` : ''}`,
+    title: week ? `${def.name}: still ${verb} after ${days} days` : `${def.name}: ${verb} for over a day`,
     body: verdict.stale ? 'Open Status to see when it last ran.' : state.last_error || null,
   };
 }

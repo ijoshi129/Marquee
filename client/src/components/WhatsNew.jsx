@@ -2,12 +2,44 @@ import { useState } from 'react';
 
 // Bump this string whenever the SECTIONS below change. Existing users will
 // see the card again on next launch when their stored version doesn't match.
-const WHATS_NEW_VERSION = '3.3';
+const WHATS_NEW_VERSION = '3.8';
 const STORAGE_KEY = `marquee.whatsNew.v${WHATS_NEW_VERSION}`;
 
 // Newest release first. Each release keeps its own sections so older notes stay
 // visible under their version tag rather than being overwritten.
 const RELEASES = [
+  {
+    version: '3.8',
+    sections: [
+      {
+        title: 'Adding a friend, simpler',
+        items: [
+          'Add a friend now asks one thing: paste the link they sent you, or make a link for them. No name to type.',
+          'Paste their link and Marquee finds out who they are, then sends them your link, so you are connected both ways at once.',
+          'Make a link and they show as Waiting for them in Manage friends until they paste it, then under their own name.',
+        ],
+      },
+      {
+        title: 'Friends, tidier',
+        items: [
+          'A friend’s page shows their name and when they last synced, with one button to make them a new link. When a link breaks, a Reconnect box asks for their new one. Everything else sits under Connection details.',
+        ],
+      },
+      {
+        title: 'Harder to miss trouble',
+        items: [
+          'The bell gets a red dot whenever something on the Status page is failing, even with nothing unread, and a job still failing after a week is raised again.',
+          'Film details now find re-releases and films the cinema names differently, such as Dune: Part One.',
+        ],
+      },
+      {
+        title: 'Screen Unseen reveals work again',
+        items: [
+          'Reddit stopped letting apps read it, so Unseens had stopped being named. Marquee now reads the megathread from a public archive, with nothing to set up. A reveal shows up a few days after the screening, with the next week\'s thread.',
+        ],
+      },
+    ],
+  },
   {
     version: '3.3',
     sections: [

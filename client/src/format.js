@@ -73,14 +73,14 @@ export function isShowingNow(showtime, runtimeMinutes) {
 }
 
 export function fmtRuntime(mins) {
-  if (!mins) return '—';
+  if (!mins) return '–';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return h ? `${h}h ${m}m` : `${m}m`;
 }
 
 export function fmtMoney(n) {
-  if (n == null) return '—';
+  if (n == null) return '–';
   return `$${Math.round(n).toLocaleString('en-US')}`;
 }
 
