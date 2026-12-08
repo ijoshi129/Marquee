@@ -3896,6 +3896,21 @@ input[type='date'].input-naked { color-scheme: dark; }
 /* Manage friends: list rows + detail sheet */
 .mf-rowbtn { width: 100%; font: inherit; text-align: left; cursor: pointer; background: none; border: none; color: var(--fg); align-items: center; flex-direction: row; }
 .mf-sub.warn, .friends-modal-sub.warn { color: #e0734c; }
+.mf-ava.mf-ava-wait { background: var(--bg-tint-strong); color: var(--fg-mute); }
+.af-pick { display: flex; flex-direction: column; gap: 10px; }
+.af-card { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; font: inherit; cursor: pointer; color: var(--fg); background: var(--bg-tint); border: 1px solid var(--bg-tint-strong); border-radius: var(--radius-md); padding: 16px; }
+.af-card > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+@media (hover: hover) { .af-card:hover { border-color: var(--accent); } }
+.af-ico { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 18px; }
+.af-card-t { font-weight: 600; }
+.af-card-s { color: var(--fg-dim); font-size: 0.84rem; margin-top: 3px; line-height: 1.35; }
+.af-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 8px 0 6px; }
+.af-done-ava { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 26px; background: var(--accent-soft); color: var(--accent); }
+.af-done-title { font-family: var(--font-display); font-size: 1.5rem; }
+.af-done-sub { color: var(--fg-dim); font-size: 0.88rem; line-height: 1.4; max-width: 300px; }
+.af-done-actions { margin-top: 14px; }
+.af-wait { display: flex; gap: 10px; align-items: center; color: var(--fg-dim); font-size: 0.84rem; padding: 4px 2px; }
+.af-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .mf-back { font: inherit; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; cursor: pointer; background: none; border: none; color: var(--fg-dim); padding: 0; margin-bottom: 10px; }
 .mf-back:hover { color: var(--accent); }
 .mf-section { margin-top: 18px; }

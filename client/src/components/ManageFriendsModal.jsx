@@ -5,6 +5,11 @@ import UrlReveal from './UrlReveal';
 
 // Friend list → per-friend detail sheet. The list stays scannable (name +
 // status); everything you can do to a friend lives on their detail page.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// A friend added by making a link has no name until they paste it.
+export const friendName = (f) => f.display_name || 'Waiting for them';
+
 export default function ManageFriendsModal({ onClose }) {
   const [friends, setFriends] = useState(null);
   const [err, setErr] = useState(null);
@@ -18,6 +23,10 @@ export default function ManageFriendsModal({ onClose }) {
   }, []);
 
   function status(f) {
+    if (!f.friend_url && !f.display_name) {
+      const d = new Date(f.created_at);
+      return `Link made ${MONTHS[d.getMonth()]} ${d.getDate()} · not used yet`;
+    }
     if (!f.friend_url) return 'Waiting for their link';
     if (f.last_error) return f.last_error;
     return `Synced ${fmtAgo(f.last_synced_at)}`;
@@ -62,10 +71,10 @@ export default function ManageFriendsModal({ onClose }) {
                 {friends.map((f) => (
                   <li key={f.id}>
                     <button type="button" className="mf-row mf-rowbtn" onClick={() => setDetailId(f.id)}>
-                      <span className="mf-ava">{(f.display_name || '?').slice(0, 1).toUpperCase()}</span>
+                      <span className={`mf-ava${f.display_name ? '' : ' mf-ava-wait'}`}>{(f.display_name || '?').slice(0, 1).toUpperCase()}</span>
                       <span className="mf-text">
-                        <span className="mf-name">{f.display_name}</span>
-                        <span className={`mf-sub ${!f.friend_url || f.last_error ? 'warn' : ''}`}>{status(f)}</span>
+                        <span className="mf-name">{friendName(f)}</span>
+                        <span className={`mf-sub ${(!f.friend_url && f.display_name) || f.last_error ? 'warn' : ''}`}>{status(f)}</span>
                       </span>
                       <span className="fmenu-chev">›</span>
                     </button>
@@ -127,7 +136,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
   }
 
   async function rotate() {
-    if (!confirm(`Rotate your link for ${friend.display_name}? Their current link stops working at once, so you'll need to send them the new one.`)) {
+    if (!confirm(`Rotate your link for ${friend.display_name || 'this friend'}? Their current link stops working at once, so you'll need to send them the new one.`)) {
       return;
     }
     await run('rotate', async () => {
@@ -137,7 +146,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
   }
 
   async function remove() {
-    if (!confirm(`Remove ${friend.display_name}? They will no longer see your activity, and you won't see theirs.`)) {
+    if (!confirm(`${friend.display_name ? `Remove ${friend.display_name}? They will no longer see your activity, and you won't see theirs.` : 'Remove this link? It stops working at once.'}`)) {
       return;
     }
     try {
@@ -152,7 +161,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
     <>
       <header className="friends-modal-head">
         <button type="button" className="mf-back" onClick={onBack}>‹ Friends</button>
-        <h2 className="friends-modal-title">{friend.display_name}</h2>
+        <h2 className="friends-modal-title">{friendName(friend)}</h2>
         <p className={`friends-modal-sub ${!friend.friend_url || friend.last_error ? 'warn' : ''}`}>{status}</p>
       </header>
 
@@ -194,7 +203,7 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
           </div>
         ) : (
           <div className="mf-urlline">
-            <span className="mf-url">{friend.friend_url || 'Not set — ask them for theirs.'}</span>
+            <span className="mf-url">{friend.friend_url || 'Not set. Ask them for theirs.'}</span>
             <button type="button" className="mf-btn" disabled={!!busy} onClick={() => { setDraftUrl(friend.friend_url || ''); setEditing(true); }}>
               {friend.friend_url ? 'Edit' : 'Add'}
             </button>
@@ -205,10 +214,10 @@ function FriendDetail({ friend, status, onBack, onChanged, onRemoved }) {
       <div className="mf-section">
         <div className="mf-section-title">Your link for them</div>
         {rotated ? (
-          <UrlReveal url={rotated.url} label={`Send this to ${friend.display_name}. It’s shown only once.`} />
+          <UrlReveal url={rotated.url} label={`Send this to ${friend.display_name || 'them'}. It’s shown only once.`} />
         ) : (
           <div className="mf-urlline">
-            <span className="mf-url">Stored hashed — rotate to issue a fresh one.</span>
+            <span className="mf-url">Shown only once. Rotate to make a fresh one.</span>
             <button type="button" className="mf-btn" disabled={!!busy} onClick={rotate}>
               {busy === 'rotate' ? 'Rotating…' : 'Rotate'}
             </button>

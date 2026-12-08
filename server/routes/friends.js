@@ -33,6 +33,19 @@ function readFriendUrl(raw) {
   return { error: 'That doesn’t look like a Marquee friend link (tailcat://…)' };
 }
 
+// A first Tailcat dial to a friend can take a few seconds; past this the add
+// still succeeds and the sync carries on in the background.
+const FIRST_SYNC_WAIT_MS = 12_000;
+function withinTime(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.catch(() => {}),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const FRIEND_COLUMNS = `id, remote_instance_id, display_name, avatar_url,
   friend_url, last_synced_at, last_error, created_at`;
 
@@ -113,14 +126,14 @@ router.put('/identity', async (req, res) => {
   }
 });
 
-// POST /api/friends { display_name, friend_url? } — add a friend: mint their
-// capability URL to our instance and store their URL if they've already shared
-// it. my_url is shown exactly once, only its hash is kept.
+// POST /api/friends { friend_url?, display_name? }: add a friend. Mints our
+// link for them (shown once, only its hash is kept). With their link, they are
+// asked who they are before answering, so no name has to be typed; without
+// one, the row has no name until they paste ours and connect.
 router.post('/', async (req, res) => {
   try {
     if (!fed.canMint()) return res.status(503).json({ error: NO_URL_ERROR });
-    const name = ((req.body || {}).display_name || '').trim().slice(0, 120);
-    if (!name) return res.status(400).json({ error: 'display_name is required' });
+    const name = ((req.body || {}).display_name || '').trim().slice(0, 120) || null;
 
     let friendUrl = null;
     if ((req.body || {}).friend_url) {
@@ -137,14 +150,18 @@ router.post('/', async (req, res) => {
       [name, friendUrl, fed.sha256(token)]
     );
     const myUrl = fed.myUrlFor(token);
+    let friend = rows[0];
     if (friendUrl) {
-      federationSync.syncFriendById(rows[0].id).catch(() => {});
-      // Hand them our URL over the channel they just gave us, so they don't have
-      // to paste ours back — the connection goes two-way from a single add.
+      // Hand them our URL over the channel they just gave us, so they don't
+      // have to paste ours back: the connection goes two-way from one add.
       fed.sendConnect(friendUrl, myUrl).catch(() => {});
+      await withinTime(federationSync.syncFriendById(friend.id), FIRST_SYNC_WAIT_MS);
+      const fresh = await pool.query(`SELECT ${FRIEND_COLUMNS} FROM friends WHERE id = $1`, [friend.id]);
+      friend = fresh.rows[0] || friend;
     }
     res.status(201).json({
-      ...rows[0],
+      ...friend,
+      connected: Boolean(friend.last_synced_at && !friend.last_error),
       my_url: myUrl,
     });
   } catch (err) {
