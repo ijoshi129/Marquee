@@ -65,8 +65,14 @@ export default function NotificationsBell({ onOpen }) {
   // null when closed; otherwise the job to open expanded, if any.
   const [statusOpen, setStatusOpen] = useState(null);
 
+  // Also checked while closed, slowly, so a failing job marks the bell even
+  // when there is nothing unread: one alert is easy to clear and forget.
   useEffect(() => {
-    if (open) api.status().then(setStatus).catch(() => {});
+    const check = () => api.status().then(setStatus).catch(() => {});
+    check();
+    if (open) return undefined;
+    const id = setInterval(check, 10 * 60 * 1000);
+    return () => clearInterval(id);
   }, [open]);
 
   const load = useCallback(() => {
@@ -108,7 +114,11 @@ export default function NotificationsBell({ onOpen }) {
     <>
       <button type="button" className="hdr-icon" onClick={() => setOpen(true)} aria-label="Notifications">
         <BellIcon />
-        {data.unread > 0 && <span className="hdr-badge">{data.unread > 9 ? '9+' : data.unread}</span>}
+        {data.unread > 0 ? (
+          <span className="hdr-badge">{data.unread > 9 ? '9+' : data.unread}</span>
+        ) : (
+          status?.overall === 'fail' && <span className="hdr-trouble" aria-label="Something needs a look" />
+        )}
       </button>
 
       {open &&

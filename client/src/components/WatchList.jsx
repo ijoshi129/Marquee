@@ -110,7 +110,7 @@ function WatchCard({ w, index, onSelect, onWatchUpdated, readOnly = false }) {
       onClick={open}
       onKeyDown={onKey}
       style={{ animationDelay: `${Math.min(index * 28, 600)}ms` }}
-      aria-label={`${displayTitle} — ${STATUS_LABEL[w.status] || 'watched'}`}
+      aria-label={`${displayTitle}, ${STATUS_LABEL[w.status] || 'watched'}`}
     >
       <div className={`poster-frame ${isInactive ? 'desaturated' : ''}`}>
         {w.tmdb?.poster_url ? (

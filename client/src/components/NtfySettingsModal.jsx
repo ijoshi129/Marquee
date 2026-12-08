@@ -64,7 +64,7 @@ export default function NtfySettingsModal({ onClose }) {
         topic: (settings.topic || '').trim(),
         token: (settings.token || '').trim(),
       });
-      setTestResult({ ok: true, message: 'Sent — check your phone' });
+      setTestResult({ ok: true, message: 'Sent. Check your phone' });
     } catch (e) {
       setTestResult({ ok: false, message: e.message });
     } finally {

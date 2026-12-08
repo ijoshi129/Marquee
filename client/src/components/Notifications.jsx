@@ -145,10 +145,10 @@ export default function Notifications({ refreshKey, onWatchUpdated, onSelectWatc
     flavors > 1
       ? `${items.length} item${items.length === 1 ? '' : 's'} need your attention`
       : hasIdentify
-      ? `${items.length} Screen Unseen${items.length === 1 ? '' : 's'} — what did you actually see?`
+      ? `${items.length} Screen Unseen${items.length === 1 ? '' : 's'}: what did you actually see?`
       : hasConfirm
-      ? `${items.length} watch${items.length === 1 ? '' : 'es'} unconfirmed — did you actually go?`
-      : `${items.length} reservation${items.length === 1 ? '' : 's'} flipped — were you actually there?`;
+      ? `${items.length} watch${items.length === 1 ? '' : 'es'} unconfirmed. Did you actually go?`
+      : `${items.length} reservation${items.length === 1 ? '' : 's'} flipped. Were you actually there?`;
 
   const undoSnack = undo && (
     <div className="notif-undo" role="status">

@@ -72,22 +72,22 @@ export default function StatsBar({
         />
         <Overview
           label="Total Runtime"
-          value={yirStats ? fmtRuntime(yirStats.total_runtime_minutes) : '—'}
+          value={yirStats ? fmtRuntime(yirStats.total_runtime_minutes) : '–'}
           onClick={yirStats ? () => setDetail('runtime') : undefined}
         />
         <Overview
           label="Mean Rating"
-          value={yirStats?.average_rating ?? '—'}
+          value={yirStats?.average_rating ?? '–'}
           onClick={yirStats ? () => setDetail('rating') : undefined}
         />
         <Overview
           label="A-List Saved"
-          value={yirStats?.value ? fmtMoney(yirStats.value.savings) : '—'}
+          value={yirStats?.value ? fmtMoney(yirStats.value.savings) : '–'}
           onClick={yirStats?.value ? () => setValueOpen(true) : undefined}
         />
         <Overview
           label="Signature Genre"
-          value={yirStats?.genres?.[0]?.name || '—'}
+          value={yirStats?.genres?.[0]?.name || '–'}
           isText
           onClick={yirStats?.genres?.length ? () => setDetail('genre') : undefined}
         />

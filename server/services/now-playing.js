@@ -466,16 +466,24 @@ function tmdbMatch(title, year, { needPoster = false } = {}) {
 
   const promise = (async () => {
     const results = await tmdb.search(cleanTitle(title));
-    const same = results.filter(
-      (r) => (!needPoster || r.poster_url) && (titleKey(r.title) === want || titleKey(r.original_title) === want)
-    );
     // A re-release is listed under this year but is the film from its first
     // run, so the year says nothing and the best-known film of that title wins.
     const rerelease = isRerelease(title);
-    const top = tmdb.rankResults(same, { year: year || undefined, rerelease })[0];
-    if (!top) return null;
-    if (!rerelease && year && top.release_year != null && Math.abs(top.release_year - year) > 1) return null;
-    return top;
+    const inYear = (r) => rerelease || !year || r.release_year == null || Math.abs(r.release_year - year) <= 1;
+    const usable = results.filter((r) => (!needPoster || r.poster_url) && inYear(r));
+    let same = usable.filter((r) => titleKey(r.title) === want || titleKey(r.original_title) === want);
+    // Cinemas and TMDB name some films differently: AMC's "Dune: Part One"
+    // is TMDB's "Dune", and AMC's "Ramayana" is "Ramayana: Rise of a Legend".
+    // Only when nothing matches exactly, and only those two shapes.
+    if (!same.length) {
+      const bare = want.replace(/\s+part\s+(?:one|1|i)$/, '');
+      same = usable.filter((r) => {
+        const k = titleKey(r.title);
+        if (bare !== want && k === bare) return true;
+        return k.startsWith(`${want} `) && String(r.title || '').trim().charAt(cleanTitle(title).length) === ':';
+      });
+    }
+    return tmdb.rankResults(same, { year: year || undefined, rerelease })[0] || null;
   })();
 
   const entry = { promise, expires: Date.now() + POSTER_HIT_MS };

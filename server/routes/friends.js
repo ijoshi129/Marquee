@@ -296,7 +296,7 @@ router.post('/:id/test-connection', async (req, res) => {
     if (!f.friend_url) {
       return res.json({
         ok: false, reachable: false, authorized: false, ms: 0,
-        message: 'No URL saved for this friend yet — ask them for theirs and add it.',
+        message: 'No link saved for this friend yet. Ask them for theirs and add it.',
       });
     }
 
@@ -310,7 +310,7 @@ router.post('/:id/test-connection', async (req, res) => {
       if (resp.status === 401 || resp.status === 404) {
         return res.json({
           ok: false, reachable: true, authorized: false, ms,
-          message: 'Reached them, but their URL rejected us — they may have rotated or removed it. Ask for a fresh URL.',
+          message: 'Reached them, but their link turned us away. They may have made a new one. Ask for a fresh link.',
         });
       }
       return res.json({
@@ -321,7 +321,7 @@ router.post('/:id/test-connection', async (req, res) => {
       const ms = Date.now() - t0;
       const message =
         err.name === 'AbortError'
-          ? "Timed out — their instance isn't reachable from here. Check the URL and the network between you."
+          ? "Timed out. Their Marquee isn't answering, so it may be off or offline."
           : `Couldn't connect: ${err.message}`;
       return res.json({ ok: false, reachable: false, authorized: false, ms, message });
     }

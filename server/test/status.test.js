@@ -90,6 +90,18 @@ test('alertFor: waits a day, then speaks once per outage', () => {
   assert.equal(failing(ago(40 * HOUR), 80).dedupeKey, `status:email:${ago(40 * HOUR)}`);
 });
 
+test('alertFor: a job still failing a week later is raised again, once a week', () => {
+  const failing = (since) => {
+    const state = { last_run_at: ago(MIN), failing_since: since, failures: 99, last_error: 'archive down' };
+    return status.alertFor(scheduled, state, status.assess(scheduled, state, true, NOW), NOW);
+  };
+  assert.equal(failing(ago(7 * DAY)).dedupeKey, `status:email:${ago(7 * DAY)}`);
+  const again = failing(ago(9 * DAY));
+  assert.equal(again.title, 'AMC emails: still failing after 9 days');
+  assert.equal(again.dedupeKey, `status:email:${ago(9 * DAY)}:w1`);
+  assert.equal(failing(ago(15 * DAY)).dedupeKey, `status:email:${ago(15 * DAY)}:w2`);
+});
+
 test('alertFor: a single failed attempt is not an outage', () => {
   const state = { last_run_at: ago(3 * DAY), failing_since: ago(3 * DAY), failures: 1 };
   assert.equal(status.alertFor(onDemand, state, status.assess(onDemand, state, true, NOW), NOW), null);

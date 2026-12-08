@@ -20,6 +20,19 @@ const RELEASES = [
         ],
       },
       {
+        title: 'Friends, tidier',
+        items: [
+          'A friend’s page shows their name and when they last synced, with one button to make them a new link. When a link breaks, a Reconnect box asks for their new one. Everything else sits under Connection details.',
+        ],
+      },
+      {
+        title: 'Harder to miss trouble',
+        items: [
+          'The bell gets a red dot whenever something on the Status page is failing, even with nothing unread, and a job still failing after a week is raised again.',
+          'Film details now find re-releases and films the cinema names differently, such as Dune: Part One.',
+        ],
+      },
+      {
         title: 'Screen Unseen reveals work again',
         items: [
           'Reddit stopped letting apps read it, so Unseens had stopped being named. Marquee now reads the megathread from a public archive, with nothing to set up. A reveal shows up a few days after the screening, with the next week\'s thread.',

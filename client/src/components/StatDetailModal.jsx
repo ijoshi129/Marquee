@@ -84,7 +84,7 @@ function FilmsBody({ s, isAllTime, open, toggle }) {
   const busiest = monthly.reduce((best, m) => (!best || m.count > best.count ? m : best), null);
   const busiestLabel = busiest
     ? `${MONTH_NAMES[parseInt(busiest.month.slice(5, 7), 10) - 1]} ${busiest.month.slice(0, 4)}`
-    : '—';
+    : '–';
   const rewatches = s.rewatches?.length || 0;
   const day = s.superlatives?.busiest_day;
   const years = (s.years || []).filter((y) => y.films > 0);
@@ -92,7 +92,7 @@ function FilmsBody({ s, isAllTime, open, toggle }) {
   return (
     <>
       <Explain className="alv-hero" open={open === 'h'} onToggle={() => toggle('h')}
-        note="Every watched film in this period — reservations you attended, walk-ups, and ones you logged by hand.">
+        note="Every watched film in this period: reservations you attended, walk-ups, and ones you logged by hand.">
         <div className="alv-hero-num">{s.count}</div>
         <div className="alv-hero-sub">films logged</div>
       </Explain>
@@ -101,14 +101,14 @@ function FilmsBody({ s, isAllTime, open, toggle }) {
         <Row k="pace" open={open} onToggle={toggle} label="Pace"
           sub={`across ${active.length} active ${active.length === 1 ? 'month' : 'months'}`}
           val={`${pace.toFixed(1)} / mo`}
-          note="Films divided by the months you actually went — your typical moviegoing cadence." />
+          note="Films divided by the months you actually went: your typical moviegoing cadence." />
         {busiest && busiest.count > 0 && (
           <Row k="busy" open={open} onToggle={toggle} label="Busiest month" sub={busiestLabel}
             val={`${busiest.count} films`} note="The single month you logged the most films." />
         )}
         {day && day.count >= 2 && (
           <Row k="day" open={open} onToggle={toggle} label="Best day" sub={day.date}
-            val={`${day.count} films`} note="Your biggest single day — a double or triple feature." />
+            val={`${day.count} films`} note="Your biggest single day, a double or triple feature." />
         )}
         <Row k="re" open={open} onToggle={toggle} label="First-watches vs rewatches"
           val={`${s.count - rewatches} · ${rewatches}`}
@@ -134,20 +134,20 @@ function RuntimeBody({ s, isAllTime, open, toggle }) {
   return (
     <>
       <Explain className="alv-hero" open={open === 'h'} onToggle={() => toggle('h')}
-        note="Combined runtime of every film you've logged — total time in a theatre seat.">
+        note="Combined runtime of every film you've logged: total time in a theatre seat.">
         <div className="alv-hero-num">{Math.round(total / 60)}h</div>
         <div className="alv-hero-sub">≈ {days} days in the dark</div>
       </Explain>
 
       <div className="alv-tiles">
         <Explain className="alv-tile" open={open === 'avg'} onToggle={() => toggle('avg')}
-          note="Total runtime divided by films seen — your typical movie length.">
+          note="Total runtime divided by films seen: your typical movie length.">
           <div className="alv-tile-num accent">{fmtRuntime(avg)}</div>
           <div className="alv-tile-cap">average film</div>
         </Explain>
         <Explain className="alv-tile" open={open === 'long'} onToggle={() => toggle('long')}
           note="Your longest single film this period.">
-          <div className="alv-tile-num accent">{longest ? fmtRuntime(longest.runtime_minutes) : '—'}</div>
+          <div className="alv-tile-num accent">{longest ? fmtRuntime(longest.runtime_minutes) : '–'}</div>
           <div className="alv-tile-cap">longest</div>
         </Explain>
       </div>
@@ -184,7 +184,7 @@ function RatingBody({ s, open, toggle }) {
   if (!rb.rated) {
     return (
       <>
-        <div className="alv-hero"><div className="alv-hero-num">—</div><div className="alv-hero-sub">no ratings yet</div></div>
+        <div className="alv-hero"><div className="alv-hero-num">–</div><div className="alv-hero-sub">no ratings yet</div></div>
         <div className="alv-excluded">Rate films from the diary and your average and distribution show up here.</div>
       </>
     );
@@ -241,7 +241,7 @@ function GenreBody({ s, open, toggle }) {
   if (!top) {
     return (
       <>
-        <div className="alv-hero"><div className="alv-hero-num">—</div><div className="alv-hero-sub">no genres yet</div></div>
+        <div className="alv-hero"><div className="alv-hero-num">–</div><div className="alv-hero-sub">no genres yet</div></div>
       </>
     );
   }
@@ -251,7 +251,7 @@ function GenreBody({ s, open, toggle }) {
       <Explain className="alv-hero" open={open === 'h'} onToggle={() => toggle('h')}
         note="The genre tag on more of your films than any other. A film can carry several, so shares can add past 100%.">
         <div className="alv-hero-num alv-hero-text">{top.name}</div>
-        <div className="alv-hero-sub">your most-seen genre — {top.count} films ({share(top.count)}%)</div>
+        <div className="alv-hero-sub">your most-seen genre: {top.count} films ({share(top.count)}%)</div>
       </Explain>
 
       <div className="alv-section-eyebrow">All genres</div>

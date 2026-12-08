@@ -185,7 +185,7 @@ export default function FriendsView({ onAddFriend, focus }) {
         <ol className="empty-steps">
           <li><b>Add a friend</b>: you&rsquo;ll get a secret Tailcat link made just for them.</li>
           <li><b>Swap links</b>: text yours over, paste the one they send back.</li>
-          <li><b>That&rsquo;s it</b> — their films, reservations, and comments show up here.</li>
+          <li><b>That&rsquo;s it</b>: their films, reservations, and comments show up here.</li>
         </ol>
         <button type="button" className="feed-empty-add" onClick={onAddFriend}>
           + Add a friend

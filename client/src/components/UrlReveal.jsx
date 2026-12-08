@@ -17,7 +17,12 @@ export default function UrlReveal({ url, label }) {
     <div className="friends-form">
       {label && <span className="friends-label">{label}</span>}
       <div className="qr-wrap"><QrCode value={url} /></div>
-      <textarea className="friends-textarea" rows={4} readOnly value={url} />
+      <textarea
+        className="friends-textarea"
+        rows={Math.min(9, Math.ceil(String(url || '').length / 38) + 1)}
+        readOnly
+        value={url}
+      />
       <button type="button" className="friends-primary" onClick={copy}>
         {copied ? 'Copied ✓' : 'Copy link'}
       </button>

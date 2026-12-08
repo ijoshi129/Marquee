@@ -4,7 +4,7 @@ import { fmtMoney } from '../format';
 // Whole-dollar money for headline figures; cents only where they matter (a
 // per-film price). fmtMoney already rounds to whole dollars with a $ and commas.
 const money2 = (n) =>
-  n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  n == null ? '–' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // A tappable figure that reveals a plain-English explanation beneath it.
 function Explain({ open, onToggle, className = '', children, note }) {
@@ -96,7 +96,7 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                 <Explain
                   open={open === 'value'}
                   onToggle={() => toggle('value')}
-                  note="What these films would have cost out of pocket — a standard ticket each, plus a little more for premium formats like IMAX or Dolby."
+                  note="What these films would have cost out of pocket: a standard ticket each, plus a little more for premium formats like IMAX or Dolby."
                 >
                   <div className="alv-row">
                     <div className="alv-row-label">
@@ -113,7 +113,7 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                   className="alv-total"
                   open={open === 'net2'}
                   onToggle={() => toggle('net2')}
-                  note="Ticket value minus what you paid A-List — your real savings over buying every ticket yourself."
+                  note="Ticket value minus what you paid A-List: your real savings over buying every ticket yourself."
                 >
                   <div className="alv-row">
                     <div className="alv-row-label">Net saved</div>
@@ -129,9 +129,9 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                   className="alv-tile"
                   open={open === 'cpf'}
                   onToggle={() => toggle('cpf')}
-                  note="What you paid A-List divided by films seen — your effective price per movie."
+                  note="What you paid A-List divided by films seen: your effective price per movie."
                 >
-                  <div className="alv-tile-num accent">{costPerFilm == null ? '—' : money2(costPerFilm)}</div>
+                  <div className="alv-tile-num accent">{costPerFilm == null ? '–' : money2(costPerFilm)}</div>
                   <div className="alv-tile-cap">cost per film</div>
                 </Explain>
 
@@ -142,7 +142,7 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                   note="Ticket value ÷ what you paid. 2× means every A-List dollar bought $2 of movies."
                 >
                   <div className="alv-tile-num accent">
-                    {valuePerDollar == null ? '—' : `${valuePerDollar.toFixed(1)}×`}
+                    {valuePerDollar == null ? '–' : `${valuePerDollar.toFixed(1)}×`}
                   </div>
                   <div className="alv-tile-cap">value per dollar</div>
                 </Explain>
@@ -163,9 +163,9 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                   className="alv-tile"
                   open={open === 'be'}
                   onToggle={() => toggle('be')}
-                  note="At your fee and average ticket price, about this many films a month covers the cost — anything beyond is savings."
+                  note="At your fee and average ticket price, about this many films a month covers the cost. Anything beyond is savings."
                 >
-                  <div className="alv-tile-num">{breakEven == null ? '—' : breakEven.toFixed(1)}</div>
+                  <div className="alv-tile-num">{breakEven == null ? '–' : breakEven.toFixed(1)}</div>
                   <div className="alv-tile-cap">films/mo to break even</div>
                 </Explain>
               </div>
@@ -181,7 +181,7 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                       onToggle={() => toggle(`y${y.year}`)}
                       note={
                         y.is_member
-                          ? `Net saved in ${y.year} — tickets worth ${fmtMoney(y.ticket_value)} against ${y.months} ${
+                          ? `Net saved in ${y.year}: tickets worth ${fmtMoney(y.ticket_value)} against ${y.months} ${
                               y.months === 1 ? 'month' : 'months'
                             } of fees.`
                           : `You weren’t a member in ${y.year}, so its films don’t count toward savings.`
@@ -199,7 +199,7 @@ export default function AListValueModal({ value, periodLabel, onClose }) {
                           </div>
                         </div>
                         <div className="alv-yr-val">
-                          {y.savings == null ? '—' : `+${fmtMoney(y.savings)}`}
+                          {y.savings == null ? '–' : `+${fmtMoney(y.savings)}`}
                         </div>
                       </div>
                     </Explain>

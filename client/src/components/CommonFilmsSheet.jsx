@@ -10,7 +10,7 @@ export default function CommonFilmsSheet({ friend, onClose }) {
     api.commonFilms(friend.id).then(setFilms).catch((e) => setErr(e.message));
   }, [friend.id]);
 
-  const stars = (n) => (n ? '★'.repeat(n) : '—');
+  const stars = (n) => (n ? '★'.repeat(n) : '–');
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>

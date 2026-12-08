@@ -104,7 +104,7 @@ export default function FriendProfile({ friend, onBack, onRemoved }) {
       <WatchList
         watches={watches}
         readOnly
-        emptyBody={`Nothing shared yet${offline ? " — couldn't reach their instance." : '.'}`}
+        emptyBody={`Nothing shared yet${offline ? ". Couldn't reach their instance." : '.'}`}
       />
     </section>
   );

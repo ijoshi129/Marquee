@@ -311,7 +311,7 @@ function CardBody({ card, data, label, month, onStep }) {
       return (
         <div className="wrapped-card">
           <div className="wrapped-eyebrow">Your taste</div>
-          <div className="wrapped-big-num">{data.average_rating ?? '—'}</div>
+          <div className="wrapped-big-num">{data.average_rating ?? '–'}</div>
           <div className="wrapped-sub">average ★</div>
           {s.five_star_count > 0 && (
             <div className="wrapped-line">
@@ -335,7 +335,7 @@ function CardBody({ card, data, label, month, onStep }) {
           )}
           {s.longest_film && (
             <div className="wrapped-line">
-              Longest sit: <strong>{s.longest_film.title}</strong> —{' '}
+              Longest sit: <strong>{s.longest_film.title}</strong>,{' '}
               {fmtRuntime(s.longest_film.runtime_minutes)}
             </div>
           )}

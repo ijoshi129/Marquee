@@ -23,7 +23,7 @@ function when(iso) {
 // last did.
 function subline(j) {
   if (j.problem) return j.problem;
-  if (!j.summary) return j.level === 'idle' ? 'Has not run yet' : j.schedule;
+  if (!j.summary) return j.level === 'idle' ? 'No run recorded yet' : j.schedule;
   return j.summary_at ? `${j.summary} ${fmtAgo(j.summary_at)}` : j.summary;
 }
 
