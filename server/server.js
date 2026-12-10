@@ -200,6 +200,10 @@ app.get(/^\/(?!api\/|health$).*/, (req, res) => {
     showtimeReminder.start();
     nowPlayingAlerts.start();
     require('./services/unseen-lookup').keepWarm();
+    // Bookings from before migration 018 have no seats until this has run.
+    require('./services/seat-backfill')
+      .backfillSeatsOnce()
+      .catch((err) => logger.error({ err }, 'seat backfill failed; will try again next boot'));
     if (federation.isEnabled()) {
       tailcat.start().catch((err) => logger.error({ err }, 'tailcat: could not start'));
     }
