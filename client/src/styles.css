@@ -4288,6 +4288,17 @@ input[type='date'].input-naked { color-scheme: dark; }
   cursor: pointer;
 }
 @media (max-width: 720px) {
+  /* The whole sheet scrolls as one, so the poster can scroll away and a long
+     sheet (rating, Seen on) reaches its end. The buttons stay put. */
+  .film-sheet { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .film-sheet > .sheet-hero,
+  .film-sheet > .sheet-body { flex: none; overflow: visible; }
+  .film-sheet > .sheet-hero { padding-top: calc(max(16px, env(safe-area-inset-top, 0px)) + 52px); }
+  .film-sheet > .sheet-close,
+  .film-sheet > .fs-more,
+  .film-sheet > .fs-saved,
+  .film-sheet > .fs-menu,
+  .film-sheet > .backdrop.intensity-hero { position: fixed; }
   .fs-more { top: max(16px, env(safe-area-inset-top, 0px)); right: 58px; }
   .fs-menu { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 40px); right: 16px; }
   .fs-saved { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 8px); }
