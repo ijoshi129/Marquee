@@ -4299,8 +4299,13 @@ input[type='date'].input-naked { color-scheme: dark; }
   .film-sheet > .fs-saved,
   .film-sheet > .fs-menu,
   .film-sheet > .backdrop.intensity-hero { position: fixed; }
-  .fs-more { top: max(16px, env(safe-area-inset-top, 0px)); right: 58px; }
-  .fs-menu { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 40px); right: 16px; }
+  /* Same size and line as the close button beside it (44px on phones). */
+  .fs-more {
+    top: max(16px, env(safe-area-inset-top, 0px)); right: 68px;
+    width: 44px; height: 44px; font-size: 20px;
+    display: flex; align-items: center; justify-content: center; padding: 0 0 6px;
+  }
+  .fs-menu { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 52px); right: 16px; }
   .fs-saved { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 8px); }
 }
 .film-sheet .tag-editor {
